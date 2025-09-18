@@ -5,6 +5,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // TCA9548A I2C address (can be 0x70-0x77 depending on A0,A1,A2 pins)
 #define TCA9548A_DEFAULT_ADDR   0x70
 
@@ -31,5 +35,8 @@ tca9548a_handle_t* tca9548_init(i2c_bus_handle_t bus_handle, uint8_t addr);
 esp_err_t tca9548_select_channel(tca9548a_handle_t* handle, uint8_t channel);
 esp_err_t tca9548_deinit(tca9548a_handle_t* handle);
 
+#ifdef __cplusplus
+}
+#endif
 
 #endif // TCA9548A_H
