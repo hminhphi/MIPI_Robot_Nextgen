@@ -1,5 +1,4 @@
 #include "robot_task.h"
-#include "BLDCMotor.h"
 #include "app_context.h"
 #include "cas5600.h"
 #include "esp_err.h"
@@ -56,11 +55,9 @@ static esp_err_t init_imu(MPU9250 &imu, app_context_t *ctx) {
       }
 
       ESP_LOGI(TAG, "IMU calibration finished - starting control loop");
-      ctx->robot_state = ROBOT_STATE_STANDBY;
       xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_IMU_READY);
     } else {
       ESP_LOGE(TAG, "IMU init failed");
-      ctx->robot_state = ROBOT_STATE_ERROR;
       return ESP_FAIL;
     }
 
@@ -69,15 +66,14 @@ static esp_err_t init_imu(MPU9250 &imu, app_context_t *ctx) {
     return ESP_OK;
   } else {
     ESP_LOGE(TAG, "Failed to acquire I2C multiplexer for IMU initialization");
-    ctx->robot_state = ROBOT_STATE_ERROR;
     return ESP_FAIL;
   }
 }
 
 static esp_err_t init_foc(int channel, CAS5600 &sensor, BLDCMotor &motor,
                           BLDCDriver3PWM &driver, const char *name) {
-  if (app_context_i2c_mux_select_channel(channel,
-                                         pdMS_TO_TICKS(5000)) == ESP_OK) {
+  if (app_context_i2c_mux_select_channel(channel, pdMS_TO_TICKS(5000)) ==
+      ESP_OK) {
     ESP_LOGI(TAG, "Initializing %s on channel %d", name, channel);
     sensor.init();
     motor.linkSensor(&sensor);
@@ -100,12 +96,11 @@ static esp_err_t init_foc(int channel, CAS5600 &sensor, BLDCMotor &motor,
 static void robot_task(void *param) {
   app_context_t *ctx = (app_context_t *)param;
 
-  // Wait for display to be ready before starting IMU initialization
   ESP_LOGI(TAG, "Waiting for display initialization to complete...");
   EventBits_t bits =
       xEventGroupWaitBits(ctx->event_group, APP_EVENT_BIT_DISPLAY_READY,
-                          pdFALSE, // Don't clear the bit
-                          pdFALSE, // Wait for any bit (only one bit specified)
+                          pdFALSE,
+                          pdFALSE,
                           pdMS_TO_TICKS(10000) // 10 second timeout
       );
 
@@ -117,76 +112,90 @@ static void robot_task(void *param) {
     ESP_LOGI(TAG, "Display ready, starting IMU initialization");
   }
 
-  // Initialize MPU9250 with coordinated I2C multiplexer access
+  app_message_t msg = {.type = APP_MSG_DISPLAY_UPDATE,
+                       .code = DISPLAY_MSG_ROBOT_INIT};
+  xQueueSend(ctx->command_queue, &msg, 0);
+
   MPU9250 imu(ctx->i2c_bus);
+
+
+  msg = {.type = APP_MSG_DISPLAY_UPDATE, .code = DISPLAY_MSG_ROBOT_INIT_IMU};
+  xQueueSend(ctx->command_queue, &msg, 0);
+
   bool imu_initialized = init_imu(imu, ctx) == ESP_OK;
+  if (!imu_initialized) {
+    ESP_LOGE(TAG, "IMU Init failed");
+    msg = {.type = APP_MSG_DISPLAY_UPDATE, .code = DISPLAY_MSG_ROBOT_IMU_FAULT};
+    xQueueSend(ctx->command_queue, &msg, 0);
+    vTaskDelete(NULL);
+    return;
+  }
 
   as5600_left.setBus(ctx->i2c_bus);
   as5600_right.setBus(ctx->i2c_bus);
 
-  ctx->robot_state = ROBOT_STATE_INIT;
-
   ESP_LOGI(TAG, "Init BLDC Motor");
 
 
-  if (init_foc(RIGHT_CHANNEL, as5600_right, motorRight,
-                             driverRight, "AS5600 right") != ESP_OK) {
-    ctx->robot_state = ROBOT_STATE_ERROR;
+  msg = {.type = APP_MSG_DISPLAY_UPDATE, .code = DISPLAY_MSG_ROBOT_INIT_FOC};
+  xQueueSend(ctx->command_queue, &msg, 0);
+
+  if (init_foc(RIGHT_CHANNEL, as5600_right, motorRight, driverRight,
+               "AS5600 right") != ESP_OK) {
     ESP_LOGE(TAG, "Failed to initialize right motor");
+    msg = {.type = APP_MSG_DISPLAY_UPDATE, .code = DISPLAY_MSG_ROBOT_FOC_FAULT};
+    xQueueSend(ctx->command_queue, &msg, 0);
     vTaskDelete(NULL);
     return;
   }
 
   // Initialize left motor and sensor pair
   if (init_foc(LEFT_CHANNEL, as5600_left, motorLeft, driverLeft,
-                             "AS5600 left") != ESP_OK) {
-    ctx->robot_state = ROBOT_STATE_ERROR;
+               "AS5600 left") != ESP_OK) {
     ESP_LOGE(TAG, "Failed to initialize left motor");
+    msg = {.type = APP_MSG_DISPLAY_UPDATE, .code = DISPLAY_MSG_ROBOT_FOC_FAULT};
+    xQueueSend(ctx->command_queue, &msg, 0);
     vTaskDelete(NULL);
     return;
   }
   ESP_LOGI(TAG, "BLDC motors initialized successfully");
   xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_BLDC_READY);
-  ctx->robot_state = ROBOT_STATE_READY;
 
-  app_message_t msg;
+  msg = {.type = APP_MSG_DISPLAY_UPDATE, .code = DISPLAY_MSG_ROBOT_READY};
+  xQueueSend(ctx->command_queue, &msg, 0);
+
   TickType_t last_wake = xTaskGetTickCount();
-  // Note: ESP32 default tick rate is 100Hz (10ms), so minimum delay is 1 tick =
-  // 10ms For higher frequencies, need to increase CONFIG_FREERTOS_HZ in
-  // menuconfig
+
   const TickType_t loop_period =
       pdMS_TO_TICKS(2); // 500Hz loop (0.002s) - minimum viable on ESP32
+
   xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_ROBOT_READY);
   while (1) {
     // High frequency control loop timing
     vTaskDelayUntil(&last_wake, loop_period);
 
-    // 1. Read IMU at high frequency (only if initialized)
-    if (imu_initialized) {
-      // Try to acquire I2C multiplexer with short timeout for real-time control
-      if (app_context_i2c_mux_select_channel(TCA9548A_CHANNEL_1,
-                                             pdMS_TO_TICKS(1)) == ESP_OK) {
-        if (imu.readSensor() == ESP_OK) {
-          // Thread-safe update of shared IMU data
-          if (xSemaphoreTake(ctx->state_lock, pdMS_TO_TICKS(1)) == pdTRUE) {
-            ctx->imu_angles[0] = imu.getAngleX();    // Roll
-            ctx->imu_angles[1] = imu.getAngleY();    // Pitch
-            ctx->imu_angles[2] = imu.getAngleZ();    // Yaw
-            ctx->imu_rates[0] = imu.getGyroX_rads(); // Angular rate X
-            ctx->imu_rates[1] = imu.getGyroY_rads(); // Angular rate Y
-            ctx->imu_rates[2] = imu.getGyroZ_rads(); // Angular rate Z
-            xSemaphoreGive(ctx->state_lock);
-          }
-
-          // TODO: compute balancing control, call SimpleFOC run functions
-          // Balance control logic would go here
-        } else {
-          ESP_LOGW(TAG, "IMU read failed");
+    if (app_context_i2c_mux_select_channel(TCA9548A_CHANNEL_1,
+                                           pdMS_TO_TICKS(1)) == ESP_OK) {
+      if (imu.readSensor() == ESP_OK) {
+        // Thread-safe update of shared IMU data
+        if (xSemaphoreTake(ctx->state_lock, pdMS_TO_TICKS(1)) == pdTRUE) {
+          ctx->imu_angles[0] = imu.getAngleX();    // Roll
+          ctx->imu_angles[1] = imu.getAngleY();    // Pitch
+          ctx->imu_angles[2] = imu.getAngleZ();    // Yaw
+          ctx->imu_rates[0] = imu.getGyroX_rads(); // Angular rate X
+          ctx->imu_rates[1] = imu.getGyroY_rads(); // Angular rate Y
+          ctx->imu_rates[2] = imu.getGyroZ_rads(); // Angular rate Z
+          xSemaphoreGive(ctx->state_lock);
         }
 
-        // Release I2C multiplexer immediately after sensor read
-        app_context_i2c_mux_release();
+        // TODO: compute balancing control, call SimpleFOC run functions
+        // Balance control logic would go here
+      } else {
+        ESP_LOGW(TAG, "IMU read failed");
       }
+
+      // Release I2C multiplexer immediately after sensor read
+      app_context_i2c_mux_release();
     }
 
     // 2. Process incoming messages (non-blocking, every few cycles)
@@ -214,7 +223,6 @@ static void robot_task(void *param) {
       pub_counter = 0;
       app_message_t pub = {};
       pub.type = APP_MSG_ROBOT_STATE;
-      pub.code = ctx->robot_state;
       // Copy current angles to message for other tasks
       pub.fargs[0] = ctx->imu_angles[0]; // Roll
       pub.fargs[1] = ctx->imu_angles[1]; // Pitch
