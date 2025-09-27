@@ -1,5 +1,6 @@
 #pragma once
 #include "app_context.h"
+#include "app_config.h"
 
 #ifdef __cplusplus
 extern "C" {

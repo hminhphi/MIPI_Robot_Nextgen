@@ -13,7 +13,7 @@ static void monitor_task(void *param) {
     ESP_LOGI(TAG, "Monitor task started - waiting for IMU ready");
     
     // Wait for IMU to be ready
-    xEventGroupWaitBits(ctx->event_group, APP_EVENT_BIT_IMU_READY, pdFALSE, pdTRUE, portMAX_DELAY);
+    xEventGroupWaitBits(ctx->event_group, APP_EVENT_BIT_ROBOT_READY, pdFALSE, pdTRUE, portMAX_DELAY);
     ESP_LOGI(TAG, "IMU ready, starting monitor display");
 
     while (1) {
@@ -52,7 +52,7 @@ static void monitor_task(void *param) {
         }
         
         // Update display every 200ms
-        vTaskDelay(pdMS_TO_TICKS(200));
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
 
