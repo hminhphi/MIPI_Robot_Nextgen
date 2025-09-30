@@ -9,7 +9,7 @@
 #define RIGHT_CHANNEL 0
 
 // Left motor pins
-#define LEFT_MOTOR_CHANNEL_A 5 
+#define LEFT_MOTOR_CHANNEL_A 5
 #define LEFT_MOTOR_CHANNEL_B 6
 #define LEFT_MOTOR_CHANNEL_C 7
 
@@ -17,6 +17,8 @@
 #define RIGHT_MOTOR_CHANNEL_A 12
 #define RIGHT_MOTOR_CHANNEL_B 13
 #define RIGHT_MOTOR_CHANNEL_C 14
+
+#define OFFSET_ANGLE 11
 
 // Default PID values for PID1
 #define DEFAULT_KP 0.12
@@ -26,10 +28,9 @@
 // Default PID values for PID2
 #define DEFAULT_KP2 4
 #define DEFAULT_KI2 0.0000
-#define DEFAULT_KD2 0.8 
+#define DEFAULT_KD2 0.8
 
 // Default PID values for PID3
 #define DEFAULT_KP3 0.3
 #define DEFAULT_KI3 0.00
 #define DEFAULT_KD3 0.04
-

@@ -523,8 +523,8 @@ void MPU9250::calculateAngles() {
     _angleGyroZ += gyroZDeg * _interval;
     
     // Adjust filter coefficients based on motion
-    float adaptiveAccCoef = 0.005f;
-    float adaptiveGyroCoef = 0.995f;
+    float adaptiveAccCoef = 0.002f;
+    float adaptiveGyroCoef = 0.998f;
     
     
     // Apply adaptive complementary filter

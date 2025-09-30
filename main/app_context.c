@@ -15,9 +15,10 @@ esp_err_t app_context_init(void) {
         return ESP_FAIL;
     }
 
-    g_app_ctx.main_queue = xQueueCreate(32, sizeof(app_message_t));
+    g_app_ctx.monitor_queue = xQueueCreate(32, sizeof(app_message_t));
     g_app_ctx.command_queue = xQueueCreate(16, sizeof(app_message_t));
-    if (!g_app_ctx.main_queue || !g_app_ctx.command_queue) {
+    g_app_ctx.display_queue = xQueueCreate(16, sizeof(app_message_t));
+    if (!g_app_ctx.monitor_queue || !g_app_ctx.command_queue || !g_app_ctx.display_queue) {
         return ESP_FAIL;
     }
 
@@ -27,7 +28,6 @@ esp_err_t app_context_init(void) {
         return ESP_FAIL;
     }
 
-    g_app_ctx.robot_state = ROBOT_STATE_INIT;
     // I2C bus init deferred to startup (app_main) to allow config
 
     ESP_LOGI(TAG, "App context initialized");
@@ -35,13 +35,13 @@ esp_err_t app_context_init(void) {
 }
 
 esp_err_t app_context_post(app_message_t *msg, TickType_t to_ticks) {
-    if (!g_app_ctx.main_queue || !msg) return ESP_FAIL;
-    return xQueueSend(g_app_ctx.main_queue, msg, to_ticks) == pdTRUE ? ESP_OK : ESP_FAIL;
+    if (!g_app_ctx.monitor_queue || !msg) return ESP_FAIL;
+    return xQueueSend(g_app_ctx.monitor_queue, msg, to_ticks) == pdTRUE ? ESP_OK : ESP_FAIL;
 }
 
 BaseType_t app_context_receive(app_message_t *out, TickType_t to_ticks) {
-    if (!g_app_ctx.main_queue || !out) return pdFALSE;
-    return xQueueReceive(g_app_ctx.main_queue, out, to_ticks);
+    if (!g_app_ctx.monitor_queue || !out) return pdFALSE;
+    return xQueueReceive(g_app_ctx.monitor_queue, out, to_ticks);
 }
 
 esp_err_t app_context_i2c_mux_select_channel(uint8_t channel, TickType_t timeout_ticks) {

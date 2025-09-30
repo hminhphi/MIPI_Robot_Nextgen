@@ -14,26 +14,15 @@ extern "C" {
 // Event bits
 typedef enum {
     APP_EVENT_BIT_SYSTEM_READY = (1 << 0),
-    APP_EVENT_BIT_MULTIPLEXER_READY = (1 << 1),
-    APP_EVENT_BIT_WIFI_CONNECTED = (1 << 2),
-    APP_EVENT_BIT_DISPLAY_READY = (1 << 3),
-    APP_EVENT_BIT_IMU_READY    = (1 << 4),
-    APP_EVENT_BIT_BLDC_READY    = (1 << 5),
-    APP_EVENT_BIT_ROBOT_READY   = (1 << 7),
-    APP_EVENT_BIT_MOTOR_FAULT  = (1 << 8),
-    APP_EVENT_BIT_VOICE_WAKE   = (1 << 9),
-    APP_EVENT_BIT_COMMAND_RX   = (1 << 10),
+    APP_EVENT_BIT_WIFI_CONNECTED = (1 << 1),
+    APP_EVENT_BIT_DISPLAY_READY = (1 << 2),
+    APP_EVENT_BIT_IMU_READY    = (1 << 3),
+    APP_EVENT_BIT_BLDC_READY    = (1 << 4),
+    APP_EVENT_BIT_ROBOT_READY   = (1 << 6),
+    APP_EVENT_BIT_MOTOR_FAULT  = (1 << 7),
+    APP_EVENT_BIT_VOICE_WAKE   = (1 << 8),
+    APP_EVENT_BIT_COMMAND_RX   = (1 << 9),
 } app_event_bits_t;
-
-// High-level robot states
-typedef enum {
-    ROBOT_STATE_INIT = 0,
-    ROBOT_STATE_INIT_I2C,
-    ROBOT_STATE_INIT_FOC,
-    ROBOT_STATE_READY,
-    ROBOT_STATE_BALANCING,
-    ROBOT_STATE_ERROR
-} robot_state_t;
 
 // Message types exchanged across tasks
 typedef enum {
@@ -47,15 +36,16 @@ typedef enum {
 } app_message_type_t;
 
 typedef enum {
-  DISPLAY_MSG_ROBOT_INIT = 0,
-  DISPLAY_MSG_ROBOT_INIT_IMU,
-  DISPLAY_MSG_ROBOT_INIT_FOC,
-  DISPLAY_MSG_ROBOT_READY,
-  DISPLAY_MSG_ROBOT_BALANCING,
-  DISPLAY_MSG_ROBOT_STOP,
-  DISPLAY_MSG_ROBOT_IMU_FAULT,
-  DISPLAY_MSG_ROBOT_FOC_FAULT,
-  DISPLAY_MSG_ROBOT_NA,
+  DISPLAY_STATE_INIT = 0,
+  DISPLAY_STATE_READY,
+  DISPLAY_STATE_ERROR,
+  DISPLAY_STATE_FOC_ERROR,
+  DISPLAY_MODE_AUTO,
+  DISPLAY_MODE_MANUAL,
+  DISPLAY_MODE_TUNE,
+  DISPLAY_VOICE_LISTEN,
+  DISPLAY_VOICE_SLEEP,
+  DISPLAY_NA,
 } display_msg_t;
 
 typedef struct {
@@ -68,8 +58,9 @@ typedef struct {
 
 typedef struct {
     EventGroupHandle_t event_group;
-    QueueHandle_t main_queue;       // central message bus
+    QueueHandle_t monitor_queue;       // central message bus
     QueueHandle_t command_queue;    // raw commands from commander/voice
+    QueueHandle_t display_queue;    // raw commands from commander/voice
     // Shared I2C resources
     i2c_bus_handle_t i2c_bus;
     tca9548a_handle_t *i2c_mux;
