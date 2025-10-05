@@ -1,6 +1,6 @@
 #include "robot_task.h"
 
-    #include "Sensor.h"
+#include "Sensor.h"
 #include "app_config.h"
 #include "app_context.h"
 #include "cas5600.h"
@@ -14,8 +14,10 @@
 #include "freertos/projdefs.h"
 #include "freertos/task.h"
 #include "mpu9250.h"
+#include "sensors/Encoder.h"
 
-#define OFF_SET 3.8
+static float OFF_SET = 0.f;
+static float TARGET_OFF_SET = 0.f;
 
 static const char *TAG = "RobotTask";
 static TaskHandle_t robot_task_handle = nullptr;
@@ -33,7 +35,6 @@ BLDCMotor motorRight = BLDCMotor(7, 10, 150);
 BLDCDriver3PWM driverRight = BLDCDriver3PWM(
     RIGHT_MOTOR_CHANNEL_A, RIGHT_MOTOR_CHANNEL_B, RIGHT_MOTOR_CHANNEL_C);
 
-
 PIDController pid_stab_L{DEFAULT_KP, DEFAULT_KI, DEFAULT_KD, 100000,
                          100}; // High ramp = no rate limiting
 PIDController pid_stab_R{DEFAULT_KP, DEFAULT_KI, DEFAULT_KD, 100000, 100};
@@ -49,61 +50,62 @@ LowPassFilter lpf_error_dir{
 
 static float target_left = 0;
 static float target_right = 0;
+static float error_arr[50] = {0};
 
 // Function to update PID parameters based on command
 static void update_pid_parameters(app_command_type_t command, float *fargs) {
   switch (command) {
-    case COMMAND_UPDATE_PID1: // pid_stab (both left and right)
-      if (!isnan(fargs[0])) {
-        pid_stab_L.P = fargs[0];
-        pid_stab_R.P = fargs[0];
-        ESP_LOGI(TAG, "Updated pid_stab P: %.6f", fargs[0]);
-      }
-      if (!isnan(fargs[1])) {
-        pid_stab_L.I = fargs[1];
-        pid_stab_R.I = fargs[1];
-        ESP_LOGI(TAG, "Updated pid_stab I: %.6f", fargs[1]);
-      }
-      if (!isnan(fargs[2])) {
-        pid_stab_L.D = fargs[2];
-        pid_stab_R.D = fargs[2];
-        ESP_LOGI(TAG, "Updated pid_stab D: %.6f", fargs[2]);
-      }
-      break;
+  case COMMAND_UPDATE_PID1: // pid_stab (both left and right)
+    if (!isnan(fargs[0])) {
+      pid_stab_L.P = fargs[0];
+      pid_stab_R.P = fargs[0];
+      ESP_LOGI(TAG, "Updated pid_stab P: %.6f", fargs[0]);
+    }
+    if (!isnan(fargs[1])) {
+      pid_stab_L.I = fargs[1];
+      pid_stab_R.I = fargs[1];
+      ESP_LOGI(TAG, "Updated pid_stab I: %.6f", fargs[1]);
+    }
+    if (!isnan(fargs[2])) {
+      pid_stab_L.D = fargs[2];
+      pid_stab_R.D = fargs[2];
+      ESP_LOGI(TAG, "Updated pid_stab D: %.6f", fargs[2]);
+    }
+    break;
 
-    case COMMAND_UPDATE_PID2: // pid_pos
-      if (!isnan(fargs[0])) {
-        pid_pos.P = fargs[0];
-        ESP_LOGI(TAG, "Updated pid_pos P: %.6f", fargs[0]);
-      }
-      if (!isnan(fargs[1])) {
-        pid_pos.I = fargs[1];
-        ESP_LOGI(TAG, "Updated pid_pos I: %.6f", fargs[1]);
-      }
-      if (!isnan(fargs[2])) {
-        pid_pos.D = fargs[2];
-        ESP_LOGI(TAG, "Updated pid_pos D: %.6f", fargs[2]);
-      }
-      break;
+  case COMMAND_UPDATE_PID2: // pid_pos
+    if (!isnan(fargs[0])) {
+      pid_pos.P = fargs[0];
+      ESP_LOGI(TAG, "Updated pid_pos P: %.6f", fargs[0]);
+    }
+    if (!isnan(fargs[1])) {
+      pid_pos.I = fargs[1];
+      ESP_LOGI(TAG, "Updated pid_pos I: %.6f", fargs[1]);
+    }
+    if (!isnan(fargs[2])) {
+      pid_pos.D = fargs[2];
+      ESP_LOGI(TAG, "Updated pid_pos D: %.6f", fargs[2]);
+    }
+    break;
 
-    case COMMAND_UPDATE_PID3: // pid_dir
-      if (!isnan(fargs[0])) {
-        pid_dir.P = fargs[0];
-        ESP_LOGI(TAG, "Updated pid_dir P: %.6f", fargs[0]);
-      }
-      if (!isnan(fargs[1])) {
-        pid_dir.I = fargs[1];
-        ESP_LOGI(TAG, "Updated pid_dir I: %.6f", fargs[1]);
-      }
-      if (!isnan(fargs[2])) {
-        pid_dir.D = fargs[2];
-        ESP_LOGI(TAG, "Updated pid_dir D: %.6f", fargs[2]);
-      }
-      break;
+  case COMMAND_UPDATE_PID3: // pid_dir
+    if (!isnan(fargs[0])) {
+      pid_dir.P = fargs[0];
+      ESP_LOGI(TAG, "Updated pid_dir P: %.6f", fargs[0]);
+    }
+    if (!isnan(fargs[1])) {
+      pid_dir.I = fargs[1];
+      ESP_LOGI(TAG, "Updated pid_dir I: %.6f", fargs[1]);
+    }
+    if (!isnan(fargs[2])) {
+      pid_dir.D = fargs[2];
+      ESP_LOGI(TAG, "Updated pid_dir D: %.6f", fargs[2]);
+    }
+    break;
 
-    default:
-      ESP_LOGW(TAG, "Unknown PID update command: %d", command);
-      break;
+  default:
+    ESP_LOGW(TAG, "Unknown PID update command: %d", command);
+    break;
   }
 }
 
@@ -180,20 +182,37 @@ static void caculate_pid(app_context_t *ctx) {
 
   float error_balance = 0;
   if (xSemaphoreTake(ctx->state_lock, pdMS_TO_TICKS(1)) == pdTRUE) {
-    error_balance = ctx->imu_angles[1] - OFFSET_ANGLE;
+    error_balance = ctx->imu_angles[1] - OFF_SET;
+    for (int i = 49; i > 0; i--) {
+      error_arr[i] = error_arr[i - 1];
+    }
+    error_arr[0] = ctx->imu_angles[1];
+    float total_d = 0;
+    for (int i = 1; i < 50; i++) {
+      total_d += fabsf(error_arr[i - 1] - error_arr[i]);
+    }
+    // ESP_LOGE(TAG, ". %.3f", total_d);
+    if (total_d < 0.02) {
+      TARGET_OFF_SET = error_arr[0];
+      ESP_LOGE(TAG, "ROBOT BALANCED %.3f", OFF_SET);
+    }
+    OFF_SET += (TARGET_OFF_SET - OFF_SET) * 0.02;
+
     xSemaphoreGive(ctx->state_lock);
   }
 
   float error_pos_left = as5600_left.getAngle() - target_left;
   float error_pos_right = -(as5600_right.getAngle() - target_right);
 
-  float output_pos = pid_pos(lpf_error_pos((error_pos_left + error_pos_right) / 2));
+  float output_pos =
+      pid_pos(lpf_error_pos((error_pos_left + error_pos_right) / 2));
   float output_dir = pid_dir(lpf_error_dir(error_pos_left - error_pos_right));
 
   float output_l = pid_stab_L(-error_balance + output_pos) - output_dir;
   float output_r = pid_stab_R(-error_balance + output_pos) + output_dir;
 
-  // ESP_LOGI(TAG, "output_pos: %.4f, output_dir: %.4f, output_l: %.4f, output_r: %.4f", output_pos, output_dir, output_l, output_r);
+  // ESP_LOGI(TAG, "output_pos: %.4f, output_dir: %.4f, output_l: %.4f,
+  // output_r: %.4f", output_pos, output_dir, output_l, output_r);
 
   motorLeft.move(output_l);
   motorRight.move(output_r);
@@ -406,25 +425,26 @@ static void robot_task(void *param) {
           } else {
             // Handle other movement commands
             switch (msg.code) {
-              case COMMAND_FORWARD:
-                ESP_LOGI(TAG, "Forward command received");
-                // TODO: Implement forward movement
-                break;
-              case COMMAND_BACKWARD:
-                ESP_LOGI(TAG, "Backward command received");
-                // TODO: Implement backward movement
-                break;
-              case COMMAND_LEFT:
-                ESP_LOGI(TAG, "Left command received");
-                // TODO: Implement left turn
-                break;
-              case COMMAND_RIGHT:
-                ESP_LOGI(TAG, "Right command received");
-                // TODO: Implement right turn
-                break;
-              default:
-                ESP_LOGW(TAG, "Unknown command code: %lu", (unsigned long)msg.code);
-                break;
+            case COMMAND_FORWARD:
+              ESP_LOGI(TAG, "Forward command received");
+              // TODO: Implement forward movement
+              break;
+            case COMMAND_BACKWARD:
+              ESP_LOGI(TAG, "Backward command received");
+              // TODO: Implement backward movement
+              break;
+            case COMMAND_LEFT:
+              ESP_LOGI(TAG, "Left command received");
+              // TODO: Implement left turn
+              break;
+            case COMMAND_RIGHT:
+              ESP_LOGI(TAG, "Right command received");
+              // TODO: Implement right turn
+              break;
+            default:
+              ESP_LOGW(TAG, "Unknown command code: %lu",
+                       (unsigned long)msg.code);
+              break;
             }
           }
           break;

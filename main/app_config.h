@@ -28,7 +28,7 @@
 // Default PID values for PID2
 #define DEFAULT_KP2 4
 #define DEFAULT_KI2 0.0000
-#define DEFAULT_KD2 0.85 
+#define DEFAULT_KD2 0.95 
 
 // Default PID values for PID3
 #define DEFAULT_KP3 0.3
