@@ -15,6 +15,27 @@ extern "C" {
 
 void servo_task_start(app_context_t *ctx);
 void servo_task_stop(void);
+/**
+* @brief Set servo angle (0-180 degrees) for servo index (0 or 1)
+*/
+esp_err_t servo_set_angle_idx(int idx, float angle);
+
+/**
+* @brief Set desired target angle; actual move can be handled smoothly by a task.
+*/
+esp_err_t servo_set_target_idx(int idx, float angle);
+
+/**
+* @brief Get the last commanded hardware angle (current).
+*/
+float servo_get_current_idx(int idx);
+
+/**
+* @brief Get the desired target angle.
+*/
+float servo_get_target_idx(int idx);
+
+
 
 #ifdef __cplusplus
 }

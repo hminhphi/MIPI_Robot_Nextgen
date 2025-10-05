@@ -28,12 +28,25 @@ typedef enum {
 typedef enum {
     APP_MSG_NONE = 0,
     APP_MSG_COMMAND,         // commander/voice -> robot/servo
-    APP_MSG_SERVO_SET,       // servo control
+    APP_MSG_SERVO_SET,       // servo control to robot
     APP_MSG_ROBOT_STATE,     // robot -> display/monitor/led
     APP_MSG_LED_SET,         // set LED effect/state
     APP_MSG_DISPLAY_UPDATE,  // request display refresh
     APP_MSG_VOICE_EVENT      // voice wake / recognized
 } app_message_type_t;
+
+typedef enum {
+    COMMAND_UPDATE_PID1 = 0,
+    COMMAND_UPDATE_PID2,
+    COMMAND_UPDATE_PID3,
+    COMMAND_FORWARD,
+    COMMAND_BACKWARD,
+    COMMAND_LEFT,
+    COMMAND_RIGHT,
+    COMMAND_SET_SERVO,
+    COMMAND_SET_SERVO_PID,
+    NA,
+} app_command_type_t;
 
 typedef enum {
   DISPLAY_STATE_INIT = 0,
@@ -59,7 +72,8 @@ typedef struct {
 typedef struct {
     EventGroupHandle_t event_group;
     QueueHandle_t monitor_queue;       // central message bus
-    QueueHandle_t command_queue;    // raw commands from commander/voice
+    QueueHandle_t robot_queue;    // queue from commander to robot task
+    QueueHandle_t servo_queue;    // queue from commander to servo task
     QueueHandle_t display_queue;    // raw commands from commander/voice
     // Shared I2C resources
     i2c_bus_handle_t i2c_bus;

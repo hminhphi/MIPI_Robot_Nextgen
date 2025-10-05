@@ -1,5 +1,7 @@
 #include "monitor_task.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
+#include "esp_system.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -37,6 +39,36 @@ static void monitor_task(void *param) {
                     //  rates[0], rates[1], rates[2]);
         } else {
             ESP_LOGW(TAG, "Failed to acquire state lock");
+        }
+
+        // Log memory usage
+        size_t free_heap = esp_get_free_heap_size();
+        size_t min_free_heap = esp_get_minimum_free_heap_size();
+        size_t total_heap = heap_caps_get_total_size(MALLOC_CAP_DEFAULT);
+        size_t used_heap = total_heap - free_heap;
+        
+        // ESP_LOGI(TAG, "Memory - Free: %u bytes (%.1f%%), Used: %u bytes (%.1f%%), Min Free Ever: %u bytes",
+        //          free_heap, (free_heap * 100.0f) / total_heap,
+        //          used_heap, (used_heap * 100.0f) / total_heap,
+        //          min_free_heap);
+
+        // Additional detailed memory information (every 10 cycles = ~5 seconds)
+        static int mem_detail_counter = 0;
+        if (++mem_detail_counter >= 10) {
+            mem_detail_counter = 0;
+            
+            // Memory by capability
+            size_t free_internal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+            size_t free_spiram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+            size_t free_dma = heap_caps_get_free_size(MALLOC_CAP_DMA);
+            
+            // ESP_LOGI(TAG, "Detailed Memory - Internal: %u, SPIRAM: %u, DMA: %u bytes", 
+            //          free_internal, free_spiram, free_dma);
+            
+            // Task stack high water marks (stack space left)
+            UBaseType_t stack_left = uxTaskGetStackHighWaterMark(NULL);
+            // ESP_LOGI(TAG, "Monitor Task Stack Left: %u words (%u bytes)", 
+            //          stack_left, stack_left * sizeof(StackType_t));
         }
 
         // Also listen for robot state messages

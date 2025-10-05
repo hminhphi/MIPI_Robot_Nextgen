@@ -1,3 +1,5 @@
+
+
 #pragma once
 
 #include <stdint.h>
@@ -40,10 +42,6 @@ public:
     esp_err_t begin();
     esp_err_t readSensor();
     
-    // Calibration functions - must be called after begin()
-    esp_err_t calibrateAccelGyro();
-    esp_err_t calibrateMag();
-    
     // Accelerometer functions (m/s/s)
     float getAccelX_mss() { return _accelX; }
     float getAccelY_mss() { return _accelY; }
@@ -62,6 +60,10 @@ public:
     // Temperature function (C)
     float getTemperature_C() { return _temperature; }
     
+    // Calibration functions
+    esp_err_t calibrateGyro();
+    esp_err_t calibrateMag();
+    
     // Bias getters/setters for gyro
     float getGyroBiasX_rads() { return _gyroBiasX; }
     float getGyroBiasY_rads() { return _gyroBiasY; }
@@ -70,15 +72,6 @@ public:
     void setGyroBiasX_rads(float bias) { _gyroBiasX = bias; }
     void setGyroBiasY_rads(float bias) { _gyroBiasY = bias; }
     void setGyroBiasZ_rads(float bias) { _gyroBiasZ = bias; }
-    
-    // Bias getters/setters for accelerometer (new)
-    float getAccelBiasX_mss() { return _accelBiasX; }
-    float getAccelBiasY_mss() { return _accelBiasY; }
-    float getAccelBiasZ_mss() { return _accelBiasZ; }
-    
-    void setAccelBiasX_mss(float bias) { _accelBiasX = bias; }
-    void setAccelBiasY_mss(float bias) { _accelBiasY = bias; }
-    void setAccelBiasZ_mss(float bias) { _accelBiasZ = bias; }
     
     // Bias getters/setters for magnetometer
     float getMagBiasX_uT() { return _magBiasX; }
@@ -131,14 +124,8 @@ private:
     
     // Calibration data
     float _gyroBiasX, _gyroBiasY, _gyroBiasZ;
-    float _accelBiasX, _accelBiasY, _accelBiasZ; // Added accelerometer bias
     float _magBiasX, _magBiasY, _magBiasZ;
     float _magScaleFactorX, _magScaleFactorY, _magScaleFactorZ;
-    float _magSensitivityX, _magSensitivityY, _magSensitivityZ; // Added mag sensitivity adjustments
-    
-    // Runtime adaptive calibration variables
-    float _runtimeGyroBiasZ;
-    int _stationaryCount;
     
     // Complementary filter coefficients
     float _accCoef, _gyroCoef;
@@ -162,19 +149,10 @@ private:
     esp_err_t readMagBytes(uint8_t reg, uint8_t *buffer, size_t len);
     uint8_t readMagByte(uint8_t reg);
     
-    // Configuration functions (added new ones following hideakitai)
-    esp_err_t configureSampleRateAndFilter();
+    // Configuration functions
     esp_err_t configureAccel();
     esp_err_t configureGyro();
     esp_err_t configureMag();
-    esp_err_t configureInterrupts();
-    
-    // Bias writing functions (new, following hideakitai)
-    esp_err_t writeAccelBias(int32_t* accel_bias);
-    esp_err_t writeGyroBias(int32_t* gyro_bias);
-    
-    // Magnetometer data reading helper (new)
-    bool readMagData(int16_t* destination);
     
     // Data processing functions
     void processAccelData();

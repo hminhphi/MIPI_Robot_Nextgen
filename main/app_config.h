@@ -21,16 +21,22 @@
 #define OFFSET_ANGLE 11
 
 // Default PID values for PID1
-#define DEFAULT_KP 0.12
+#define DEFAULT_KP 0.1
 #define DEFAULT_KI 0.00
 #define DEFAULT_KD 0.0035
 
 // Default PID values for PID2
 #define DEFAULT_KP2 4
 #define DEFAULT_KI2 0.0000
-#define DEFAULT_KD2 0.8
+#define DEFAULT_KD2 0.85 
 
 // Default PID values for PID3
 #define DEFAULT_KP3 0.3
 #define DEFAULT_KI3 0.00
 #define DEFAULT_KD3 0.04
+
+#define MAX_SERVO_0 118
+#define MIN_SERVO_0 93
+
+#define MAX_SERVO_1 70
+#define MIN_SERVO_1 95

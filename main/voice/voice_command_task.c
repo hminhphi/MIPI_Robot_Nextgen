@@ -10,7 +10,7 @@ static void voice_command_task(void *param) {
         // TODO: integrate esp_sr pipeline
         vTaskDelay(pdMS_TO_TICKS(5000));
         app_message_t wake = { .type = APP_MSG_VOICE_EVENT, .code = 100 }; // wake event
-        xQueueSend(ctx->command_queue, &wake, 0);
+        xQueueSend(ctx->robot_queue, &wake, 0);
         xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_VOICE_WAKE);
         ESP_LOGI(TAG, "Simulated voice wake");
     }

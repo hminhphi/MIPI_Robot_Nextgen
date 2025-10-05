@@ -1,17 +1,21 @@
 #include "robot_task.h"
-#include "Sensor.h"
+
+    #include "Sensor.h"
 #include "app_config.h"
 #include "app_context.h"
 #include "cas5600.h"
+#include "driver/gpio.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_simplefoc.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 #include "freertos/portmacro.h"
 #include "freertos/projdefs.h"
-#include "mpu9250.h"
-#include "driver/gpio.h"
-#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "mpu9250.h"
+
+#define OFF_SET 3.8
 
 static const char *TAG = "RobotTask";
 static TaskHandle_t robot_task_handle = nullptr;
@@ -29,7 +33,6 @@ BLDCMotor motorRight = BLDCMotor(7, 10, 150);
 BLDCDriver3PWM driverRight = BLDCDriver3PWM(
     RIGHT_MOTOR_CHANNEL_A, RIGHT_MOTOR_CHANNEL_B, RIGHT_MOTOR_CHANNEL_C);
 
-#define OFF_SET 11
 
 PIDController pid_stab_L{DEFAULT_KP, DEFAULT_KI, DEFAULT_KD, 100000,
                          100}; // High ramp = no rate limiting
@@ -40,12 +43,69 @@ PIDController pid_dir{DEFAULT_KP3, DEFAULT_KI3, DEFAULT_KD3, 1000,
                       1}; // Even lower ramp for direction control
 
 // Optional filters (tune time constants as needed)
-LowPassFilter lpf_error_pos{0.1f}; // Filter for position error used by pid_pos
+LowPassFilter lpf_error_pos{0.11f}; // Filter for position error used by pid_pos
 LowPassFilter lpf_error_dir{
     0.05f}; // Filter for direction error used by pid_dir
 
 static float target_left = 0;
 static float target_right = 0;
+
+// Function to update PID parameters based on command
+static void update_pid_parameters(app_command_type_t command, float *fargs) {
+  switch (command) {
+    case COMMAND_UPDATE_PID1: // pid_stab (both left and right)
+      if (!isnan(fargs[0])) {
+        pid_stab_L.P = fargs[0];
+        pid_stab_R.P = fargs[0];
+        ESP_LOGI(TAG, "Updated pid_stab P: %.6f", fargs[0]);
+      }
+      if (!isnan(fargs[1])) {
+        pid_stab_L.I = fargs[1];
+        pid_stab_R.I = fargs[1];
+        ESP_LOGI(TAG, "Updated pid_stab I: %.6f", fargs[1]);
+      }
+      if (!isnan(fargs[2])) {
+        pid_stab_L.D = fargs[2];
+        pid_stab_R.D = fargs[2];
+        ESP_LOGI(TAG, "Updated pid_stab D: %.6f", fargs[2]);
+      }
+      break;
+
+    case COMMAND_UPDATE_PID2: // pid_pos
+      if (!isnan(fargs[0])) {
+        pid_pos.P = fargs[0];
+        ESP_LOGI(TAG, "Updated pid_pos P: %.6f", fargs[0]);
+      }
+      if (!isnan(fargs[1])) {
+        pid_pos.I = fargs[1];
+        ESP_LOGI(TAG, "Updated pid_pos I: %.6f", fargs[1]);
+      }
+      if (!isnan(fargs[2])) {
+        pid_pos.D = fargs[2];
+        ESP_LOGI(TAG, "Updated pid_pos D: %.6f", fargs[2]);
+      }
+      break;
+
+    case COMMAND_UPDATE_PID3: // pid_dir
+      if (!isnan(fargs[0])) {
+        pid_dir.P = fargs[0];
+        ESP_LOGI(TAG, "Updated pid_dir P: %.6f", fargs[0]);
+      }
+      if (!isnan(fargs[1])) {
+        pid_dir.I = fargs[1];
+        ESP_LOGI(TAG, "Updated pid_dir I: %.6f", fargs[1]);
+      }
+      if (!isnan(fargs[2])) {
+        pid_dir.D = fargs[2];
+        ESP_LOGI(TAG, "Updated pid_dir D: %.6f", fargs[2]);
+      }
+      break;
+
+    default:
+      ESP_LOGW(TAG, "Unknown PID update command: %d", command);
+      break;
+  }
+}
 
 static esp_err_t init_imu(MPU9250 &imu, app_context_t *ctx) {
   // Select I2C multiplexer channel 1 for MPU9250 initialization
@@ -58,9 +118,9 @@ static esp_err_t init_imu(MPU9250 &imu, app_context_t *ctx) {
       ESP_LOGI(
           TAG,
           "Starting Accel/Gyro calibration - keep device still for 10 seconds");
-      vTaskDelay(pdMS_TO_TICKS(2000)); // Wait 2 seconds before calibration
+      vTaskDelay(pdMS_TO_TICKS(100)); // Wait 2 seconds before calibration
 
-      if (imu.calibrateAccelGyro() == ESP_OK) {
+      if (imu.calibrateGyro() == ESP_OK) {
         ESP_LOGI(TAG, "Accel/Gyro calibration completed");
       } else {
         ESP_LOGW(TAG, "Accel/Gyro calibration failed");
@@ -102,12 +162,6 @@ static esp_err_t init_foc(int channel, CAS5600 &sensor, BLDCMotor &motor,
     }
     // motor.initFOC();
 
-    // Log FOC initialization details
-    // ESP_LOGI(TAG, "Sensor zero offset is: %.4f", motor.zero_electric_angle);
-    // ESP_LOGI(TAG, "Sensor natural direction is: %s",
-    //          (motor.sensor_direction == Direction::CW) ? "Direction::CW" :
-    //          "Direction::CCW");
-
     ESP_LOGI(TAG, "%s sensor and motor initialized on channel %d", name,
              channel);
     app_context_i2c_mux_release();
@@ -118,8 +172,11 @@ static esp_err_t init_foc(int channel, CAS5600 &sensor, BLDCMotor &motor,
 
 static void caculate_pid(app_context_t *ctx) {
   if (!robot_running) {
+    motorLeft.move(0);
+    motorRight.move(0);
     return; // Don't run PID calculations when robot is stopped
   }
+  // ESP_LOGI(TAG, ".");
 
   float error_balance = 0;
   if (xSemaphoreTake(ctx->state_lock, pdMS_TO_TICKS(1)) == pdTRUE) {
@@ -129,19 +186,14 @@ static void caculate_pid(app_context_t *ctx) {
 
   float error_pos_left = as5600_left.getAngle() - target_left;
   float error_pos_right = -(as5600_right.getAngle() - target_right);
-  float error_pos = lpf_error_pos((error_pos_left + error_pos_right) / 2);
-  float output_pos = pid_pos(error_pos);
 
-  float error_dir = lpf_error_dir(error_pos_left - error_pos_right);
-  float output_dir = pid_dir(error_dir);
+  float output_pos = pid_pos(lpf_error_pos((error_pos_left + error_pos_right) / 2));
+  float output_dir = pid_dir(lpf_error_dir(error_pos_left - error_pos_right));
 
-  float error_left = -error_balance + output_pos;
-  float error_right = -error_balance + output_pos;
+  float output_l = pid_stab_L(-error_balance + output_pos) - output_dir;
+  float output_r = pid_stab_R(-error_balance + output_pos) + output_dir;
 
-  float output_l = pid_stab_L(error_left) - output_dir;
-  float output_r = pid_stab_R(error_right) + output_dir;
-
-  // ESP_LOGI(TAG, "error_pos_left: %.4f, error_pos_right: %.4f, output_l: %.4f, output_r: %.4f", error_pos_left, error_pos_right, output_l, output_r);
+  // ESP_LOGI(TAG, "output_pos: %.4f, output_dir: %.4f, output_l: %.4f, output_r: %.4f", output_pos, output_dir, output_l, output_r);
 
   motorLeft.move(output_l);
   motorRight.move(output_r);
@@ -175,14 +227,9 @@ static void boot_button_task(void *param) {
         // When starting, set targets to current angles
         target_left = as5600_left.getAngle();
         target_right = as5600_right.getAngle();
-        ESP_LOGI(TAG, "Robot started - target_left: %.4f, target_right: %.4f", target_left, target_right);
-      } else {
-        ESP_LOGI(TAG, "Robot stopped");
-        // Stop motors when robot is stopped
-        motorLeft.move(0);
-        motorRight.move(0);
+        ESP_LOGI(TAG, "Robot started - target_left: %.4f, target_right: %.4f",
+                 target_left, target_right);
       }
-
       // Debounce delay
       vTaskDelay(pdMS_TO_TICKS(200));
     }
@@ -271,13 +318,21 @@ static void robot_task(void *param) {
   xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_ROBOT_READY);
 
   TickType_t last_wake = xTaskGetTickCount();
-  const TickType_t loop_period = pdMS_TO_TICKS(1);
+  const TickType_t loop_period = pdMS_TO_TICKS(3);
+
+  // Simple timing variables
+  // static uint32_t loop_count = 0;
+  // static int64_t last_time = esp_timer_get_time();
+  // static int64_t max_loop_time = 0;
+  // static int64_t total_loop_time = 0;
 
   while (1) {
     vTaskDelayUntil(&last_wake, loop_period);
+    last_wake = xTaskGetTickCount();
+    bool res = true;
 
     if (app_context_i2c_mux_select_channel(TCA9548A_CHANNEL_1,
-                                           pdMS_TO_TICKS(1)) == ESP_OK) {
+                                           pdMS_TO_TICKS(0)) == ESP_OK) {
       if (imu.readSensor() == ESP_OK) {
         // Thread-safe update of shared IMU data
         if (xSemaphoreTake(ctx->state_lock, pdMS_TO_TICKS(1)) == pdTRUE) {
@@ -293,41 +348,94 @@ static void robot_task(void *param) {
         ESP_LOGW(TAG, "IMU read failed");
       }
 
+      motorLeft.loopFOC();
+      // motorLeft.move(1);
       // Release I2C multiplexer immediately after sensor read
       app_context_i2c_mux_release();
+    } else {
+      res = false;
     }
 
-    if (app_context_i2c_mux_select_channel(RIGHT_CHANNEL, pdMS_TO_TICKS(1)) ==
-        ESP_OK) {
+    // FOC operations - use fast channel switching
+    if (app_context_i2c_mux_select_channel(RIGHT_CHANNEL, pdMS_TO_TICKS(0)) ==
+        ESP_OK) { // Non-blocking
       motorRight.loopFOC();
+      // motorRight.move(1);
       app_context_i2c_mux_release();
+    } else {
+      res = false;
     }
 
-    if (app_context_i2c_mux_select_channel(LEFT_CHANNEL, pdMS_TO_TICKS(1)) ==
-        ESP_OK) {
-      motorLeft.loopFOC();
-      app_context_i2c_mux_release();
+    if (res) {
+      caculate_pid(ctx);
+    } else {
+      ESP_LOGE(TAG, ".");
     }
 
-    caculate_pid(ctx);
-    // // 2. Process incoming messages (non-blocking, every few cycles)
-    // static int msg_counter = 0;
-    // if (++msg_counter >= 5) { // Check messages every 10ms (5 * 2ms)
-    //   msg_counter = 0;
-    //   while (xQueueReceive(ctx->command_queue, &msg, 0) == pdTRUE) {
-    //     switch (msg.type) {
-    //     case APP_MSG_COMMAND:
-    //       ESP_LOGI(TAG, "Received command code %lu", (unsigned long)msg.code);
-    //       // Interpret command codes for movement, jump, rotate
-    //       break;
-    //     case APP_MSG_SERVO_SET:
-    //       // Adjust control parameters interacting with servo
-    //       break;
-    //     default:
-    //       break;
-    //     }
-    //   }
+    // Calculate loop timing and add delay to maintain target frequency
+    // int64_t loop_end = esp_timer_get_time();
+    // int64_t loop_duration = loop_end - loop_start;
+    // total_loop_time += loop_duration;
+    // if (loop_duration > max_loop_time)
+    //   max_loop_time = loop_duration;
+
+    // loop_count++;
+    // if (loop_count >= 1000) { // Log every 1000 loops (~1 second)
+    //   int64_t avg_time = total_loop_time / loop_count;
+    //   ESP_LOGI(TAG, "Loop Stats: Avg=%lld us, Max=%lld us, Target=1000us",
+    //            avg_time, max_loop_time);
+    //   // Reset counters
+    //   loop_count = 0;
+    //   max_loop_time = 0;
+    //   total_loop_time = 0;
     // }
+
+    // 2. Process incoming messages (non-blocking, every few cycles)
+    static int msg_counter = 0;
+    if (++msg_counter >= 5) { // Check messages every 10ms (5 * 2ms)
+      msg_counter = 0;
+      while (xQueueReceive(ctx->robot_queue, &msg, 0) == pdTRUE) {
+        switch (msg.type) {
+        case APP_MSG_COMMAND:
+          ESP_LOGI(TAG, "Received command code %lu", (unsigned long)msg.code);
+          // Handle PID parameter updates
+          if (msg.code == COMMAND_UPDATE_PID1 ||
+              msg.code == COMMAND_UPDATE_PID2 ||
+              msg.code == COMMAND_UPDATE_PID3) {
+            update_pid_parameters((app_command_type_t)msg.code, msg.fargs);
+          } else {
+            // Handle other movement commands
+            switch (msg.code) {
+              case COMMAND_FORWARD:
+                ESP_LOGI(TAG, "Forward command received");
+                // TODO: Implement forward movement
+                break;
+              case COMMAND_BACKWARD:
+                ESP_LOGI(TAG, "Backward command received");
+                // TODO: Implement backward movement
+                break;
+              case COMMAND_LEFT:
+                ESP_LOGI(TAG, "Left command received");
+                // TODO: Implement left turn
+                break;
+              case COMMAND_RIGHT:
+                ESP_LOGI(TAG, "Right command received");
+                // TODO: Implement right turn
+                break;
+              default:
+                ESP_LOGW(TAG, "Unknown command code: %lu", (unsigned long)msg.code);
+                break;
+            }
+          }
+          break;
+        case APP_MSG_SERVO_SET:
+          // Adjust control parameters interacting with servo
+          break;
+        default:
+          break;
+        }
+      }
+    }
 
     // // 3. Publish state periodically (every 100ms)
     // static int pub_counter = 0;

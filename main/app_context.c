@@ -4,6 +4,7 @@
 
 static const char *TAG = "AppContext";
 static app_context_t g_app_ctx;
+static uint8_t current_i2c_channel = 0xFF; // Cache current channel (0xFF = unknown)
 
 app_context_t *app_context_get(void) { return &g_app_ctx; }
 
@@ -16,9 +17,10 @@ esp_err_t app_context_init(void) {
     }
 
     g_app_ctx.monitor_queue = xQueueCreate(32, sizeof(app_message_t));
-    g_app_ctx.command_queue = xQueueCreate(16, sizeof(app_message_t));
+    g_app_ctx.robot_queue = xQueueCreate(16, sizeof(app_message_t));
+    g_app_ctx.servo_queue = xQueueCreate(16, sizeof(app_message_t));
     g_app_ctx.display_queue = xQueueCreate(16, sizeof(app_message_t));
-    if (!g_app_ctx.monitor_queue || !g_app_ctx.command_queue || !g_app_ctx.display_queue) {
+    if (!g_app_ctx.servo_queue || !g_app_ctx.monitor_queue || !g_app_ctx.robot_queue || !g_app_ctx.display_queue) {
         return ESP_FAIL;
     }
 
@@ -45,23 +47,19 @@ BaseType_t app_context_receive(app_message_t *out, TickType_t to_ticks) {
 }
 
 esp_err_t app_context_i2c_mux_select_channel(uint8_t channel, TickType_t timeout_ticks) {
-    if (!g_app_ctx.i2c_mux_lock || !g_app_ctx.i2c_mux) {
-        ESP_LOGE(TAG, "I2C multiplexer not available");
-        return ESP_FAIL;
-    }
-    
     // Take the mutex to ensure exclusive access
     if (xSemaphoreTake(g_app_ctx.i2c_mux_lock, timeout_ticks) != pdTRUE) {
-        ESP_LOGW(TAG, "Failed to acquire I2C mux lock for channel %d", channel);
-        return ESP_ERR_TIMEOUT;
+        return ESP_ERR_TIMEOUT; // Reduced logging to minimize overhead
     }
     
-    // Select the channel
-    esp_err_t ret = tca9548_select_channel(g_app_ctx.i2c_mux, channel);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to select I2C mux channel %d: %s", channel, esp_err_to_name(ret));
-        xSemaphoreGive(g_app_ctx.i2c_mux_lock);
-        return ret;
+    // Only switch channel if different from cached value
+    if (current_i2c_channel != channel) {
+        esp_err_t ret = tca9548_select_channel(g_app_ctx.i2c_mux, channel);
+        if (ret != ESP_OK) {
+            xSemaphoreGive(g_app_ctx.i2c_mux_lock);
+            return ret;
+        }
+        current_i2c_channel = channel; // Update cache
     }
     
     // Note: Don't release mutex here - caller must call app_context_i2c_mux_release()
