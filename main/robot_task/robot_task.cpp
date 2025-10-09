@@ -13,8 +13,10 @@
 #include "freertos/portmacro.h"
 #include "freertos/projdefs.h"
 #include "freertos/task.h"
+#include "hal/ledc_types.h"
 #include "mpu9250.h"
 #include "sensors/Encoder.h"
+#include <utility>
 
 static float OFF_SET = 0.f;
 static float TARGET_OFF_SET = 0.f;
@@ -50,6 +52,9 @@ LowPassFilter lpf_error_dir{
 
 static float target_left = 0;
 static float target_right = 0;
+static float speed_left = 0;
+static float speed_right = 0;
+static int64_t move_time = 0;
 static float error_arr[50] = {0};
 
 // Function to update PID parameters based on command
@@ -192,13 +197,17 @@ static void caculate_pid(app_context_t *ctx) {
       total_d += fabsf(error_arr[i - 1] - error_arr[i]);
     }
     // ESP_LOGE(TAG, ". %.3f", total_d);
-    if (total_d < 0.02) {
+    if (total_d < 0.03) {
       TARGET_OFF_SET = error_arr[0];
-      ESP_LOGE(TAG, "ROBOT BALANCED %.3f", OFF_SET);
+      // ESP_LOGE(TAG, "ROBOT BALANCED %.3f", OFF_SET);
     }
-    OFF_SET += (TARGET_OFF_SET - OFF_SET) * 0.02;
+    OFF_SET += (TARGET_OFF_SET - OFF_SET) * 0.001;
 
     xSemaphoreGive(ctx->state_lock);
+  }
+  if (move_time > esp_timer_get_time()) {
+    target_left += speed_left;
+    target_right += speed_right;
   }
 
   float error_pos_left = as5600_left.getAngle() - target_left;
@@ -426,20 +435,28 @@ static void robot_task(void *param) {
             // Handle other movement commands
             switch (msg.code) {
             case COMMAND_FORWARD:
-              ESP_LOGI(TAG, "Forward command received");
-              // TODO: Implement forward movement
+              ESP_LOGI(TAG, "Moving forward");
+              speed_left = -0.01;
+              speed_right = 0.01;
+              move_time = esp_timer_get_time() + 500000;
               break;
             case COMMAND_BACKWARD:
-              ESP_LOGI(TAG, "Backward command received");
-              // TODO: Implement backward movement
+              ESP_LOGI(TAG, "Moving backward");
+              speed_left = 0.01;
+              speed_right = -0.01;
+              move_time = esp_timer_get_time() + 500000;
               break;
             case COMMAND_LEFT:
-              ESP_LOGI(TAG, "Left command received");
-              // TODO: Implement left turn
+              ESP_LOGI(TAG, "Moving left");
+              speed_left = 0.02;
+              speed_right = 0.02;
+              move_time = esp_timer_get_time() + 100000;
               break;
             case COMMAND_RIGHT:
-              ESP_LOGI(TAG, "Right command received");
-              // TODO: Implement right turn
+              ESP_LOGI(TAG, "Moving right");
+              speed_left = -0.02;
+              speed_right = -0.02;
+              move_time = esp_timer_get_time() + 100000;
               break;
             default:
               ESP_LOGW(TAG, "Unknown command code: %lu",

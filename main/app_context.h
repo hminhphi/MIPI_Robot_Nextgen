@@ -45,6 +45,8 @@ typedef enum {
     COMMAND_RIGHT,
     COMMAND_SET_SERVO,
     COMMAND_SET_SERVO_PID,
+    COMMAND_SERVO_BALANCE_X_ENABLE,
+    COMMAND_SERVO_BALANCE_X_DISABLE,
     NA,
 } app_command_type_t;
 

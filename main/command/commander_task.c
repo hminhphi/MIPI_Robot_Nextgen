@@ -71,6 +71,27 @@ static void handle_line(const char *line, app_context_t *ctx) {
     msg.fargs[2] = val;
     break;
 
+  case 'f':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_FORWARD;
+    msg.fargs[0] = val;
+    break;
+  case 'b':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_BACKWARD;
+    msg.fargs[0] = val;
+    break;
+  case 'l':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_LEFT;
+    msg.fargs[0] = val;
+    break;
+  case 'r':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_RIGHT;
+    msg.fargs[0] = val;
+    break;
+
   // case 'F': robot_move_forward(); break;
   // case 'b': robot_move_backward(); break; // use lowercase to avoid collision
   // with PID3 'B' case 'M': robot_motor_start(); break;        // Start/enable
@@ -87,11 +108,35 @@ static void handle_line(const char *line, app_context_t *ctx) {
     msg.code = COMMAND_SET_SERVO;
     msg.fargs[1] = val;
     break;
-case 'V':
-      msg.type = APP_MSG_COMMAND;
-      msg.code = COMMAND_SET_SERVO;
-      msg.fargs[2] = val;
-      break;
+  case 'Z': {
+    // Expect two floats: Z<a0> <a1>
+    float a0 = NAN, a1 = NAN;
+    if (strlen(line) > 1) {
+      // skip command char and parse two floats if present
+      if (sscanf(line + 1, "%f %f", &a0, &a1) < 1) {
+        a0 = NAN;
+        a1 = NAN;
+      }
+    }
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_SET_SERVO;
+    msg.fargs[0] = a0;
+    msg.fargs[1] = a1;
+    break;
+  }
+  case 'E':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_SERVO_BALANCE_X_ENABLE;
+    break;
+  case 'e':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_SERVO_BALANCE_X_DISABLE;
+    break;
+  case 'V':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_SET_SERVO;
+    msg.fargs[2] = val;
+    break;
 
   default:
     ESP_LOGW(TAG, "Unknown cmd: %c", cmd);
@@ -103,10 +148,16 @@ case 'V':
   case COMMAND_UPDATE_PID1:
   case COMMAND_UPDATE_PID2:
   case COMMAND_UPDATE_PID3:
+  case COMMAND_LEFT:
+  case COMMAND_RIGHT:
+  case COMMAND_FORWARD:
+  case COMMAND_BACKWARD:
     xQueueSend(ctx->robot_queue, &msg, 0);
     break;
   case COMMAND_SET_SERVO:
   case COMMAND_SET_SERVO_PID:
+  case COMMAND_SERVO_BALANCE_X_ENABLE:
+  case COMMAND_SERVO_BALANCE_X_DISABLE:
     xQueueSend(ctx->servo_queue, &msg, 0);
     break;
   default:

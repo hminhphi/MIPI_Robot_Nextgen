@@ -21,16 +21,23 @@ static float robot_angle = 0.f;
 static portMUX_TYPE s_servo_mux_out = portMUX_INITIALIZER_UNLOCKED;
 
 
-static float kP = 0.f;
-static float kI = 0.f;
-static float kD = 0.f;
+// PID gains for X-axis balancing (configurable via COMMAND_SET_SERVO_PID)
+static float kP = 2.5f;
+static float kI = 0.4f;
+static float kD = 0.5f;
 
 static float P = 0.f;
 static float I = 0.f;
 static float D = 0.f;
 
+// PID state
 static float error = 0.f;
 static float prev_error = 0.f;
+static float integral = 0.f;
+
+// Balancing control
+static bool balance_x_enabled = false;
+static float base_target[2] = {103.f, 85.f};
 
 #define MAX_RANGE_SERVO_DEG 25
 #define MAX_DURATION_SERVO_MS 80
@@ -41,6 +48,14 @@ static inline float clamp_deg(float a) {
   if (a > 180.0f)
     return 180.0f;
   return a;
+}
+
+static inline float clamp_between(float v, float a, float b) {
+  float lo = fminf(a, b);
+  float hi = fmaxf(a, b);
+  if (v < lo) return lo;
+  if (v > hi) return hi;
+  return v;
 }
 
 esp_err_t servo_set_angle_idx(int idx, float angle) {
@@ -123,7 +138,11 @@ float servo_get_target_idx(int idx) {
 static void update_servo_target(app_command_type_t command, float *fargs) {
   switch (command) {
   case COMMAND_SET_SERVO:
-    if (!isnan(fargs[0])) {
+    if (!isnan(fargs[0]) && !isnan(fargs[1])) {
+      ESP_LOGI(TAG, "Setting servos target to a0=%.1f, a1=%.1f", fargs[0], fargs[1]);
+      servo_set_target_idx(0, fargs[0]);
+      servo_set_target_idx(1, fargs[1]);
+    } else if (!isnan(fargs[0])) {
       ESP_LOGI(TAG, "Setting servo 0 target to %.1f degrees", fargs[0]);
       servo_set_target_idx(0, fargs[0]);
     } else if (!isnan(fargs[1])) {
@@ -202,6 +221,8 @@ static void servo_task(void *param) {
   ret = servo_set_angle_idx(1, 85);
   ret = servo_set_target_idx(0, 103);
   ret = servo_set_target_idx(1, 85);
+  base_target[0] = 103.f;
+  base_target[1] = 85.f;
 
   app_message_t msg = {.type = APP_MSG_DISPLAY_UPDATE,
                        .code = DISPLAY_STATE_INIT};
@@ -210,44 +231,47 @@ static void servo_task(void *param) {
   float duration_ms[2] = {800, 800}; // tween start time in ms (relative)
   float start_angle[2] = {103, 85};  // angle at tween start
   float last_target[2] = {103, 85};
-  float t0_ms_pid = 0;
+  float last_pid_ms = 0.f;
 
   while (1) {
     TickType_t now_tick = xTaskGetTickCount();
     float now_ms = (float)((now_tick - start_tick) * portTICK_PERIOD_MS);
 
-    // static int counter = 0;
-    // float error = 0.f;
-    // if (++counter > 3) {
-    //     counter = 0;
-    //   if (xSemaphoreTake(ctx->state_lock, pdMS_TO_TICKS(1)) == pdTRUE) {
-    //     error = ctx->imu_angles[0];
-    //     xSemaphoreGive(ctx->state_lock);
-    //     P = error * kP;
-    //     I += error * kI;
-    //     D = (error - prev_error)*kD;
-    //     prev_error = error;
-    //     float output = P + I + D;
-    //
-    //     float output_0 = servo_get_current_idx(0) + output;
-    //     float output_1 = servo_get_current_idx(1) + output;
-    //     if (output_0 > MAX_SERVO_0){
-    //       output_0 = MAX_SERVO_0;
-    //     } else if (output_0 < MIN_SERVO_0){
-    //       output_0 = MIN_SERVO_0;
-    //     }
-    //
-    //     if (output_1 < MAX_SERVO_1){
-    //       output_1 = MAX_SERVO_1;
-    //     } else if (output_0 > MIN_SERVO_1){
-    //       output_1 = MIN_SERVO_1;
-    //     }
-    //
-    //     ESP_LOGI(TAG, "Output 0: %.3f, Output 1: %.3f", output_0, output_1);
-    //     servo_set_angle_idx(0, output_0);
-    //     servo_set_angle_idx(1, output_1);
-    //   }
-    // }
+
+    // Balancing PID (X-axis) -> adjusts servo targets smoothly
+    if (balance_x_enabled) {
+      float imu_x = 0.f;
+      if (xSemaphoreTake(ctx->state_lock, pdMS_TO_TICKS(1)) == pdTRUE) {
+        imu_x = ctx->imu_angles[0];
+        xSemaphoreGive(ctx->state_lock);
+      }
+
+      float dt_ms = now_ms - last_pid_ms;
+      if (dt_ms < 0.f) dt_ms = 0.f;
+      float dt_s = dt_ms * 0.001f;
+      if (dt_s > 0.0005f) { // run PID when we have a valid dt
+        error = imu_x; // setpoint=0 (flat). Positive error tilts one way
+        integral += error * dt_s;
+        // Anti-windup: limit integral within a reasonable band of degrees
+        const float I_LIMIT = 20.0f; // degrees-equivalent
+        if (integral > I_LIMIT) integral = I_LIMIT;
+        if (integral < -I_LIMIT) integral = -I_LIMIT;
+        float derivative = (error - prev_error) / dt_s;
+        prev_error = error;
+        float output = kP * error + kI * integral + kD * derivative;
+
+        // Apply opposite adjustments: when X < 0, decrease servo 1, increase servo 0
+        float desired0 = base_target[0] + output;
+        float desired1 = base_target[1] + output;
+        // Clamp to configured ranges
+        desired0 = clamp_between(desired0, MIN_SERVO_0, MAX_SERVO_0);
+        desired1 = clamp_between(desired1, MIN_SERVO_1, MAX_SERVO_1);
+        // Update targets (tween will handle smoothing)
+        servo_set_target_idx(0, desired0);
+        servo_set_target_idx(1, desired1);
+        last_pid_ms = now_ms;
+      }
+    }
 
     for (int i = 0; i < 2; i++) {
       float target = servo_get_target_idx(i);
@@ -290,9 +314,25 @@ static void servo_task(void *param) {
         switch (msg.type) {
         case APP_MSG_COMMAND:
           ESP_LOGI(TAG, "Received command code %lu", (unsigned long)msg.code);
-          // Handle PID parameter updates
-          if (msg.code == COMMAND_SET_SERVO) {
+          // Handle servo direct set and PID tuning
+          if (msg.code == COMMAND_SET_SERVO || msg.code == COMMAND_SET_SERVO_PID) {
             update_servo_target((app_command_type_t)msg.code, msg.fargs);
+          }
+          // Enable/disable X balancing
+          if (msg.code == COMMAND_SERVO_BALANCE_X_ENABLE) {
+            balance_x_enabled = true;
+            // Use current targets as base to avoid jumps
+            base_target[0] = servo_get_target_idx(0);
+            base_target[1] = servo_get_target_idx(1);
+            // Reset PID state
+            error = 0.f;
+            prev_error = 0.f;
+            integral = 0.f;
+            last_pid_ms = now_ms;
+            ESP_LOGI(TAG, "Servo X balancing: ENABLED (base0=%.1f, base1=%.1f)", base_target[0], base_target[1]);
+          } else if (msg.code == COMMAND_SERVO_BALANCE_X_DISABLE) {
+            balance_x_enabled = false;
+            ESP_LOGI(TAG, "Servo X balancing: DISABLED");
           }
           break;
         default:
