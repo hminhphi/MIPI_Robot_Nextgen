@@ -12,6 +12,6 @@ idf_component_register(
         "command/commander_task.c"
         "voice/voice_command_task.c"
     INCLUDE_DIRS "." "robot_task" "servo_task" "led_task" "display" "monitor" "command" "voice"
-    REQUIRES driver esp_timer i2c_multiplexer mpu9250 i2c_bus ssd1306 cas5600
+    REQUIRES driver esp_timer i2c_multiplexer mpu9250 i2c_bus ssd1306 cas5600 hardware_driver
 )
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)

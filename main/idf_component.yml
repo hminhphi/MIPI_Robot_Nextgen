@@ -14,7 +14,8 @@ dependencies:
   #   # `public` flag doesn't have an effect dependencies of the `main` component.
   #   # All dependencies of `main` are public by default.
   #   public: true
-  espressif/esp-sr: ^2.1.4
   espressif/esp_simplefoc: ^1.2.1
   espressif/led_strip: '*'
   espressif/servo: ^0.1.0
+  espressif/esp-sr: '*'
+  adithya-187326/bno055: '*'

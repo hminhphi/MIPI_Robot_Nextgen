@@ -43,6 +43,7 @@ typedef enum {
     COMMAND_BACKWARD,
     COMMAND_LEFT,
     COMMAND_RIGHT,
+    COMMAND_AROUND,
     COMMAND_SET_SERVO,
     COMMAND_SET_SERVO_PID,
     COMMAND_SERVO_BALANCE_X_ENABLE,
@@ -63,6 +64,26 @@ typedef enum {
   DISPLAY_NA,
 } display_msg_t;
 
+// CONFIG_EN_SPEECH_COMMAND_ID0="Gb chfD"
+// CONFIG_EN_SPEECH_COMMAND_ID1="Gb BaKWkD"
+// CONFIG_EN_SPEECH_COMMAND_ID2="TkN LfFT"
+// CONFIG_EN_SPEECH_COMMAND_ID3="TkN RiT"
+// CONFIG_EN_SPEECH_COMMAND_ID4="TkN ktND"
+// CONFIG_EN_SPEECH_COMMAND_ID5="DaNS"
+// CONFIG_EN_SPEECH_COMMAND_ID6="STaND"
+// CONFIG_EN_SPEECH_COMMAND_ID7="SgT"
+
+typedef enum {
+  VOICE_COMMAND_GO_AHEAD = 0,     // Go ahead
+  VOICE_COMMAND_GO_BACKWARD,      // Go backward
+  VOICE_COMMAND_TURN_LEFT,        // Turn left
+  VOICE_COMMAND_TURN_RIGHT,       // Turn right
+  VOICE_COMMAND_TURN_AROUND,      // Turn around
+  VOICE_COMMAND_DANCE,            // Dance
+  VOICE_COMMAND_STAND,            // Stand
+  VOICE_COMMAND_SIT               // Sit
+} voice_mn_command_t;
+
 typedef struct {
     app_message_type_t type;
     uint32_t code;          // command or status code
@@ -77,6 +98,7 @@ typedef struct {
     QueueHandle_t robot_queue;    // queue from commander to robot task
     QueueHandle_t servo_queue;    // queue from commander to servo task
     QueueHandle_t display_queue;    // raw commands from commander/voice
+    QueueHandle_t led_queue;         // queue for LED control
     // Shared I2C resources
     i2c_bus_handle_t i2c_bus;
     tca9548a_handle_t *i2c_mux;

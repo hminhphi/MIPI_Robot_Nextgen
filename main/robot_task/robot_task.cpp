@@ -16,6 +16,7 @@
 #include "hal/ledc_types.h"
 #include "mpu9250.h"
 #include "sensors/Encoder.h"
+#include <math.h>
 #include <utility>
 
 static float OFF_SET = 0.f;
@@ -54,6 +55,8 @@ static float target_left = 0;
 static float target_right = 0;
 static float speed_left = 0;
 static float speed_right = 0;
+static float target_move_left = 0;
+static float target_move_right = 0;
 static int64_t move_time = 0;
 static float error_arr[50] = {0};
 
@@ -162,12 +165,12 @@ static esp_err_t init_foc(int channel, CAS5600 &sensor, BLDCMotor &motor,
     motor.controller = MotionControlType::torque;
     motor.voltage_limit = 16; // Reduced from 12V to prevent MCPWM errors
     motor.init();
-    if (channel == 0) {
-      motor.initFOC(2.3056, Direction::CCW);
-    } else if (channel == 1) {
-      motor.initFOC(1.8377, Direction::CW);
-    }
-    // motor.initFOC();
+    // if (channel == 0) {
+    //   motor.initFOC(2.3056, Direction::CCW);
+    // } else if (channel == 1) {
+    //   motor.initFOC(1.8377, Direction::CW);
+    // }
+    motor.initFOC();
 
     ESP_LOGI(TAG, "%s sensor and motor initialized on channel %d", name,
              channel);
@@ -205,9 +208,13 @@ static void caculate_pid(app_context_t *ctx) {
 
     xSemaphoreGive(ctx->state_lock);
   }
-  if (move_time > esp_timer_get_time()) {
-    target_left += speed_left;
-    target_right += speed_right;
+  if (fabsf(target_left - target_move_left) > 0.01) {
+
+    target_left += (target_move_left - target_left)*0.01;
+  }
+  if (fabsf(target_right - target_move_right) > 0.01) {
+
+    target_right+= (target_move_right- target_right)*0.01;
   }
 
   float error_pos_left = as5600_left.getAngle() - target_left;
@@ -438,25 +445,36 @@ static void robot_task(void *param) {
               ESP_LOGI(TAG, "Moving forward");
               speed_left = -0.01;
               speed_right = 0.01;
-              move_time = esp_timer_get_time() + 500000;
+              target_move_left = target_left - 1;
+              target_move_right = target_right + 1;
               break;
             case COMMAND_BACKWARD:
               ESP_LOGI(TAG, "Moving backward");
               speed_left = 0.01;
               speed_right = -0.01;
-              move_time = esp_timer_get_time() + 500000;
+              target_move_left = target_left + 1;
+              target_move_right = target_right - 1;
               break;
             case COMMAND_LEFT:
               ESP_LOGI(TAG, "Moving left");
               speed_left = 0.02;
               speed_right = 0.02;
-              move_time = esp_timer_get_time() + 100000;
+              target_move_left = target_left + 3.14;
+              target_move_right = target_right + 3.14;
               break;
             case COMMAND_RIGHT:
               ESP_LOGI(TAG, "Moving right");
               speed_left = -0.02;
               speed_right = -0.02;
-              move_time = esp_timer_get_time() + 100000;
+              target_move_left = target_left - 3.14;
+              target_move_right = target_right - 3.14;
+              break;
+            case COMMAND_AROUND:
+              ESP_LOGI(TAG, "Moving right");
+              speed_left = -0.02;
+              speed_right = -0.02;
+              target_move_left = target_left - 4*3.14;
+              target_move_right = target_right - 4*3.14;
               break;
             default:
               ESP_LOGW(TAG, "Unknown command code: %lu",
