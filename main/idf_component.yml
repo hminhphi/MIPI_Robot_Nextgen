@@ -18,4 +18,4 @@ dependencies:
   espressif/led_strip: '*'
   espressif/servo: ^0.1.0
   espressif/esp-sr: '*'
-  adithya-187326/bno055: '*'
+  espressif/esp_websocket_client: ^1.2.3

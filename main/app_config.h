@@ -1,5 +1,12 @@
 #pragma once
 
+#define CONFIG_ROBOT_IMU_BNO08X 0
+#define CONFIG_ROBOT_IMU_MPU9250 1
+
+#if (CONFIG_ROBOT_IMU_BNO08X + CONFIG_ROBOT_IMU_MPU9250) != 1
+#error "Exactly one IMU configuration flag must be set to 1"
+#endif
+
 #define I2C_MASTER_SCL_IO GPIO_NUM_9 // I2C master clock (ESP32-S3)
 #define I2C_MASTER_SDA_IO GPIO_NUM_8 // I2C master data (ESP32-S3)
 #define I2C_MASTER_FREQ_HZ 400000    // I2C master clock frequency
@@ -33,7 +40,7 @@
 // Default PID values for PID3
 #define DEFAULT_KP3 0.3
 #define DEFAULT_KI3 0.00
-#define DEFAULT_KD3 0.04
+#define DEFAULT_KD3 0.05
 
 #define MAX_SERVO_0 118
 #define MIN_SERVO_0 93

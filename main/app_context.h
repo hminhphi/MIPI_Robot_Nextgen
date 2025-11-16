@@ -48,6 +48,7 @@ typedef enum {
     COMMAND_SET_SERVO_PID,
     COMMAND_SERVO_BALANCE_X_ENABLE,
     COMMAND_SERVO_BALANCE_X_DISABLE,
+    COMMAND_SERVO_DANCE,
     NA,
 } app_command_type_t;
 
@@ -83,6 +84,15 @@ typedef enum {
   VOICE_COMMAND_STAND,            // Stand
   VOICE_COMMAND_SIT               // Sit
 } voice_mn_command_t;
+
+typedef enum {
+    VOICE_EVENT_WAKE = 0,
+    VOICE_EVENT_SLEEP,
+    VOICE_EVENT_LOCAL_CMD,
+    VOICE_EVENT_LLM_START,
+    VOICE_EVENT_LLM_STOP,
+    VOICE_EVENT_LLM_TIMEOUT
+} voice_event_code_t;
 
 typedef struct {
     app_message_type_t type;

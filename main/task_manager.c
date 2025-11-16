@@ -7,8 +7,11 @@
 #include "monitor/monitor_task.h"
 #include "command/commander_task.h"
 #include "voice/voice_command_task.h"
+#include "websocket/voice_ws_client.h"
 #include "esp_log.h"
 #include "tca9548a.h"
+#include <freertos/event_groups.h>
+#include "esp_err.h"
 #include <string.h>
 
 #define MAX_CALLBACKS 8
@@ -60,16 +63,29 @@ void task_manager_notify_event(uint32_t event_id, void *param) {
 void task_manager_start_tasks(app_context_t *ctx) {
     // Start display task first to ensure it initializes before robot task
     display_task_start(ctx);
-    
-    // Start other tasks
+
+    // Start supporting tasks that do not depend on BLDC readiness
     servo_task_start(ctx);
     led_task_start(ctx);
     monitor_task_start(ctx);
-    commander_task_start(ctx);
-    voice_command_task_start(ctx);
-    
-    // Start robot task last so it can wait for display to be ready
+
+    // Bring up the robot task so it can handle FOC initialization
     robot_task_start(ctx);
+
+    ESP_LOGI(TAG, "Waiting for BLDC FOC initialization to complete before starting voice stack");
+    xEventGroupWaitBits(ctx->event_group,
+                        APP_EVENT_BIT_BLDC_READY,
+                        pdFALSE,
+                        pdTRUE,
+                        portMAX_DELAY);
+    ESP_LOGI(TAG, "BLDC ready flag received, starting voice + command stack");
+
+    commander_task_start(ctx);
+    esp_err_t ws_err = voice_ws_client_init(ctx);
+    if (ws_err != ESP_OK) {
+        ESP_LOGE(TAG, "Voice WS client init failed: %s", esp_err_to_name(ws_err));
+    }
+    voice_command_task_start(ctx);
 }
 
 void task_manager_stop_tasks(void) {

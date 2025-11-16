@@ -158,6 +158,7 @@ static void handle_line(const char *line, app_context_t *ctx) {
   case COMMAND_SET_SERVO_PID:
   case COMMAND_SERVO_BALANCE_X_ENABLE:
   case COMMAND_SERVO_BALANCE_X_DISABLE:
+  case COMMAND_SERVO_DANCE:
     xQueueSend(ctx->servo_queue, &msg, 0);
     break;
   default:

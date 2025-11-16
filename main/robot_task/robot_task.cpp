@@ -53,8 +53,6 @@ LowPassFilter lpf_error_dir{
 
 static float target_left = 0;
 static float target_right = 0;
-static float speed_left = 0;
-static float speed_right = 0;
 static float target_move_left = 0;
 static float target_move_right = 0;
 static int64_t move_time = 0;
@@ -135,6 +133,9 @@ static esp_err_t init_imu(MPU9250 &imu, app_context_t *ctx) {
       } else {
         ESP_LOGW(TAG, "Accel/Gyro calibration failed");
       }
+
+      imu.resetAngles();
+      ESP_LOGI(TAG, "IMU startup angles seeded from accelerometer");
 
       ESP_LOGI(TAG, "IMU calibration finished - starting control loop");
       xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_IMU_READY);
@@ -262,6 +263,8 @@ static void boot_button_task(void *param) {
         // When starting, set targets to current angles
         target_left = as5600_left.getAngle();
         target_right = as5600_right.getAngle();
+        target_move_left = target_left;
+        target_move_right = target_right;
         ESP_LOGI(TAG, "Robot started - target_left: %.4f, target_right: %.4f",
                  target_left, target_right);
       }
@@ -346,6 +349,9 @@ static void robot_task(void *param) {
     vTaskDelete(NULL);
     return;
   }
+
+  xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_BLDC_READY);
+  ESP_LOGI(TAG, "BLDC FOC initialization complete");
 
   msg = {.type = APP_MSG_DISPLAY_UPDATE, .code = DISPLAY_STATE_READY};
   xQueueSend(ctx->display_queue, &msg, 0);
@@ -443,36 +449,26 @@ static void robot_task(void *param) {
             switch (msg.code) {
             case COMMAND_FORWARD:
               ESP_LOGI(TAG, "Moving forward");
-              speed_left = -0.01;
-              speed_right = 0.01;
-              target_move_left = target_left - 1;
-              target_move_right = target_right + 1;
+              target_move_left = target_left - 3.14;
+              target_move_right = target_right + 3.14;
               break;
             case COMMAND_BACKWARD:
               ESP_LOGI(TAG, "Moving backward");
-              speed_left = 0.01;
-              speed_right = -0.01;
-              target_move_left = target_left + 1;
-              target_move_right = target_right - 1;
+              target_move_left = target_left + 3.14;
+              target_move_right = target_right - 3.14;
               break;
             case COMMAND_LEFT:
               ESP_LOGI(TAG, "Moving left");
-              speed_left = 0.02;
-              speed_right = 0.02;
               target_move_left = target_left + 3.14;
               target_move_right = target_right + 3.14;
               break;
             case COMMAND_RIGHT:
               ESP_LOGI(TAG, "Moving right");
-              speed_left = -0.02;
-              speed_right = -0.02;
               target_move_left = target_left - 3.14;
               target_move_right = target_right - 3.14;
               break;
             case COMMAND_AROUND:
               ESP_LOGI(TAG, "Moving right");
-              speed_left = -0.02;
-              speed_right = -0.02;
               target_move_left = target_left - 4*3.14;
               target_move_right = target_right - 4*3.14;
               break;

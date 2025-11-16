@@ -1,0 +1,27 @@
+menu "LLM Voice Networking"
+
+config VOICE_WIFI_SSID
+    string "Wi-Fi SSID for LLM server"
+    default "YourSSID"
+    help
+        Station SSID used when connecting to the LAN that hosts the FastAPI LLM server.
+
+config VOICE_WIFI_PASSWORD
+    string "Wi-Fi password for LLM server"
+    default "YourPassword"
+    help
+        Station password used together with VOICE_WIFI_SSID.
+
+config VOICE_WS_URL
+    string "WebSocket URL"
+    default "ws://192.168.1.10:8080/v1/audio/stream"
+    help
+        WebSocket endpoint exposed by the LAN FastAPI server for audio streaming.
+
+config VOICE_WS_AUTH_TOKEN
+    string "WebSocket bearer token"
+    default ""
+    help
+        Optional bearer token inserted into the Authorization header for each WebSocket session.
+
+endmenu
