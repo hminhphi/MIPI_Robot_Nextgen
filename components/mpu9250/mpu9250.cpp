@@ -149,9 +149,32 @@ MPU9250::MPU9250(i2c_bus_handle_t bus_handle)
     _angleX = _angleY = _angleZ = 0.0f;
     _angleAccX = _angleAccY = 0.0f;
     _angleGyroX = _angleGyroY = _angleGyroZ = 0.0f;
+    _stationaryCounter = 0;
+    _initialAlignmentDone = false;
 
     _preInterval = 0;
     _interval = 0.0f;
+}
+
+void MPU9250::setComplementaryFilter(float accCoef, float gyroCoef) {
+    if (accCoef < 0.0f) {
+        accCoef = 0.0f;
+    } else if (accCoef > 1.0f) {
+        accCoef = 1.0f;
+    }
+    if (gyroCoef < 0.0f) {
+        gyroCoef = 0.0f;
+    } else if (gyroCoef > 1.0f) {
+        gyroCoef = 1.0f;
+    }
+    float norm = accCoef + gyroCoef;
+    if (norm <= 0.0f) {
+        _accCoef = 0.02f;
+        _gyroCoef = 0.98f;
+    } else {
+        _accCoef = accCoef / norm;
+        _gyroCoef = gyroCoef / norm;
+    }
 }
 
 esp_err_t MPU9250::begin() {
@@ -207,7 +230,7 @@ esp_err_t MPU9250::begin() {
 
     // Initialize timing
     _preInterval = esp_timer_get_time() / 1000;
-
+    setComplementaryFilter(0.002f, 0.998f);
     ESP_LOGI(TAG, "MPU9250 initialization complete");
     return ESP_OK;
 }
@@ -455,8 +478,19 @@ void MPU9250::calculateAngles() {
         _angleY = _angleY + gyroYDeg * _interval;
     }
 
-    // Z-axis angle (yaw) from gyroscope only
-    _angleZ = _angleGyroZ;
+    // Z-axis angle (yaw)
+    bool magValid = (_deviceType == 0x71) &&
+                    (fabsf(_magX) + fabsf(_magY) + fabsf(_magZ) > 1e-3f);
+    if (magValid) {
+        float heading = atan2f(_magY, _magX) * 180.0f / M_PI;
+        if (heading < 0.0f) {
+            heading += 360.0f;
+        }
+        _angleZ = heading;
+        _angleGyroZ = heading;
+    } else {
+        _angleZ = _angleGyroZ;
+    }
 
     // Apply angle wrapping to prevent overflow
     while (_angleX > 180.0f) _angleX -= 360.0f;
@@ -562,6 +596,8 @@ void MPU9250::resetAngles() {
     _angleY = _angleAccY;
     _angleZ = 0.0f;
     _angleGyroX = _angleGyroY = _angleGyroZ = 0.0f;
+    _stationaryCounter = 0;
+    _initialAlignmentDone = false;
     _preInterval = esp_timer_get_time() / 1000;
 }
 

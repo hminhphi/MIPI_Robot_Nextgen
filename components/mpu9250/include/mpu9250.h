@@ -97,6 +97,7 @@ public:
     float getAngleZ() { return _angleZ; }
     
     void resetAngles();
+    void setComplementaryFilter(float accCoef, float gyroCoef);
 
 private:
     // I2C configuration
@@ -121,6 +122,8 @@ private:
     float _angleX, _angleY, _angleZ;
     float _angleAccX, _angleAccY;
     float _angleGyroX, _angleGyroY, _angleGyroZ;
+    int _stationaryCounter;
+    bool _initialAlignmentDone;
     
     // Calibration data
     float _gyroBiasX, _gyroBiasY, _gyroBiasZ;

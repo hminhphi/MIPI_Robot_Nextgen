@@ -1,4 +1,0 @@
-dependencies:
-  adithya-187326/bno055:
-    version: '*'
-  idf: '>=5.3.2'
