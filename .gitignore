@@ -81,3 +81,4 @@ sdkconfig.old.*
 
 # Compilation database
 compile_commands.json
+models/

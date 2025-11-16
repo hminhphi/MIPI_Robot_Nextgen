@@ -13,6 +13,7 @@
 #include "freertos/portmacro.h"
 #include "freertos/projdefs.h"
 #include "freertos/task.h"
+#include "freertos/event_groups.h"
 #include "hal/ledc_types.h"
 #include "mpu9250.h"
 #include "sensors/Encoder.h"
@@ -259,6 +260,14 @@ static void boot_button_task(void *param) {
       // Toggle robot running state
       robot_running = !robot_running;
 
+      if (ctx && ctx->event_group) {
+        if (robot_running) {
+          xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_ROBOT_RUNNING);
+        } else {
+          xEventGroupClearBits(ctx->event_group, APP_EVENT_BIT_ROBOT_RUNNING);
+        }
+      }
+
       if (robot_running) {
         // When starting, set targets to current angles
         target_left = as5600_left.getAngle();
@@ -279,6 +288,10 @@ static void boot_button_task(void *param) {
 
 static void robot_task(void *param) {
   app_context_t *ctx = (app_context_t *)param;
+
+  if (ctx && ctx->event_group) {
+    xEventGroupClearBits(ctx->event_group, APP_EVENT_BIT_ROBOT_RUNNING);
+  }
 
   ESP_LOGI(TAG, "Waiting for display initialization to complete...");
   EventBits_t bits = xEventGroupWaitBits(

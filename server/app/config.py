@@ -15,7 +15,7 @@ class Settings(BaseModel):
     save_audio: bool = Field(default=False)
     save_root: Path = Field(default_factory=lambda: Path("server_sessions"))
     stt_backend: str = Field(default="faster_whisper")
-    stt_model_path: Path = Field(default_factory=lambda: Path("models/faster-whisper-tiny"))
+    stt_model_name: str = Field(default="tiny")
     stt_language: str = Field(default="en")
     llm_backend: str = Field(default="llama_cpp")
     llm_model_path: Path = Field(default_factory=lambda: Path("models/TinyLlama-1.1B-Chat.gguf"))
@@ -33,7 +33,7 @@ class Settings(BaseModel):
         ws_path = os.getenv("VOICE_WS_PATH", "/ws/audio")
         hello_timeout_s = float(os.getenv("VOICE_WS_HELLO_TIMEOUT", "5.0"))
         stt_backend = os.getenv("VOICE_WS_STT_BACKEND", "faster_whisper")
-        stt_model_path = Path(os.getenv("VOICE_WS_STT_MODEL_PATH", "models/faster-whisper-tiny"))
+        stt_model_name = os.getenv("VOICE_WS_STT_MODEL_NAME", "tiny")
         stt_language = os.getenv("VOICE_WS_STT_LANGUAGE", "en")
         llm_backend = os.getenv("VOICE_WS_LLM_BACKEND", "llama_cpp")
         llm_model_path = Path(
@@ -52,7 +52,7 @@ class Settings(BaseModel):
             save_audio=save_audio,
             save_root=save_root,
             stt_backend=stt_backend,
-            stt_model_path=stt_model_path,
+            stt_model_name=stt_model_name,
             stt_language=stt_language,
             llm_backend=llm_backend,
             llm_model_path=llm_model_path,

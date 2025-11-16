@@ -1,7 +1,8 @@
 services:
   voice-ws-server:
+    image: voice-ws-server:latest
     build:
-      context: ./server
+      context: .
       dockerfile: Dockerfile
     container_name: voice-ws-server
     ports:
@@ -10,10 +11,8 @@ services:
       VOICE_WS_AUTH_TOKEN: "${VOICE_WS_AUTH_TOKEN:-devtoken}"
       VOICE_WS_SAVE_AUDIO: "${VOICE_WS_SAVE_AUDIO:-0}"
       VOICE_WS_SAVE_ROOT: /app/server_sessions
-      VOICE_WS_STT_BACKEND: "${VOICE_WS_STT_BACKEND:-mock}"
-      VOICE_WS_LLM_BACKEND: "${VOICE_WS_LLM_BACKEND:-mock}"
       VOICE_WS_PATH: "${VOICE_WS_PATH:-/ws/audio}"
     volumes:
-      - ./server/server_sessions:/app/server_sessions
-      - ./server/models:/app/models
+      - ./server_sessions:/app/server_sessions
+      - ./models:/app/models
     restart: unless-stopped

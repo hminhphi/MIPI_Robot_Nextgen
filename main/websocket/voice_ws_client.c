@@ -27,6 +27,7 @@
 #define WIFI_CONNECTED_BIT BIT0
 #define WIFI_FAIL_BIT BIT1
 #define WS_SESSION_STOP_BIT BIT0
+#define WS_CONNECTED_BIT BIT1
 
 #define WS_TASK_STACK_SIZE 4096
 #define WS_TASK_PRIO 5
@@ -45,6 +46,14 @@ static TaskHandle_t s_ws_session_task = NULL;
 static esp_websocket_client_handle_t s_ws_client = NULL;
 static app_context_t *s_ctx = NULL;
 static char s_device_id[20] = {0};
+
+static esp_err_t voice_ws_wifi_stack_init(void);
+static esp_err_t voice_ws_connect_wifi(void);
+static esp_err_t voice_ws_open_client(void);
+static void voice_ws_close_client(void);
+static esp_err_t voice_ws_send_hello(float confidence, int command_id);
+static bool voice_ws_stop_requested(void);
+static esp_err_t voice_ws_stream_audio(void);
 
 static void voice_ws_build_device_id(void) {
     uint8_t mac[6] = {0};
@@ -65,6 +74,31 @@ static void voice_ws_wifi_event_handler(void *arg, esp_event_base_t event_base,
         if (s_ctx) {
             xEventGroupSetBits(s_ctx->event_group, APP_EVENT_BIT_WIFI_CONNECTED);
         }
+    }
+}
+
+static void voice_ws_event_handler(void *handler_args, esp_event_base_t base,
+                                   int32_t event_id, void *event_data) {
+    (void)handler_args;
+    (void)base;
+    (void)event_data;
+    if (!s_session_event_group) {
+        return;
+    }
+    switch (event_id) {
+    case WEBSOCKET_EVENT_CONNECTED:
+        ESP_LOGI(TAG, "Websocket connected");
+        xEventGroupSetBits(s_session_event_group, WS_CONNECTED_BIT);
+        break;
+    case WEBSOCKET_EVENT_DISCONNECTED:
+        ESP_LOGI(TAG, "Websocket disconnected");
+        xEventGroupClearBits(s_session_event_group, WS_CONNECTED_BIT);
+        break;
+    case WEBSOCKET_EVENT_ERROR:
+        ESP_LOGE(TAG, "Websocket error event");
+        break;
+    default:
+        break;
     }
 }
 
@@ -155,12 +189,22 @@ static esp_err_t voice_ws_open_client(void) {
         .uri = CONFIG_VOICE_WS_URL,
         .disable_auto_reconnect = true,
         .buffer_size = 2048,
+        .network_timeout_ms = 10000,
     };
 
     s_ws_client = esp_websocket_client_init(&ws_cfg);
     if (!s_ws_client) {
         ESP_LOGE(TAG, "Failed to allocate websocket client");
         return ESP_FAIL;
+    }
+
+    esp_err_t reg = esp_websocket_register_events(
+        s_ws_client, WEBSOCKET_EVENT_ANY, voice_ws_event_handler, NULL);
+    if (reg != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to register websocket events");
+        esp_websocket_client_destroy(s_ws_client);
+        s_ws_client = NULL;
+        return reg;
     }
 
     if (strlen(CONFIG_VOICE_WS_AUTH_TOKEN) > 0) {
@@ -172,9 +216,23 @@ static esp_err_t voice_ws_open_client(void) {
     esp_err_t err = esp_websocket_client_start(s_ws_client);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Websocket start failed: %s", esp_err_to_name(err));
+        esp_websocket_unregister_events(s_ws_client, WEBSOCKET_EVENT_ANY,
+                                        voice_ws_event_handler);
         esp_websocket_client_destroy(s_ws_client);
         s_ws_client = NULL;
         return err;
+    }
+
+    if (s_session_event_group) {
+        xEventGroupClearBits(s_session_event_group, WS_CONNECTED_BIT);
+        EventBits_t bits = xEventGroupWaitBits(
+            s_session_event_group, WS_CONNECTED_BIT, pdFALSE, pdFALSE,
+            pdMS_TO_TICKS(3000));
+        if ((bits & WS_CONNECTED_BIT) == 0) {
+            ESP_LOGE(TAG, "Websocket connect timeout");
+            voice_ws_close_client();
+            return ESP_FAIL;
+        }
     }
 
     return ESP_OK;
@@ -185,8 +243,13 @@ static void voice_ws_close_client(void) {
         return;
     }
     esp_websocket_client_stop(s_ws_client);
+    esp_websocket_unregister_events(s_ws_client, WEBSOCKET_EVENT_ANY,
+                                    voice_ws_event_handler);
     esp_websocket_client_destroy(s_ws_client);
     s_ws_client = NULL;
+    if (s_session_event_group) {
+        xEventGroupClearBits(s_session_event_group, WS_CONNECTED_BIT);
+    }
 }
 
 static esp_err_t voice_ws_send_hello(float confidence, int command_id) {

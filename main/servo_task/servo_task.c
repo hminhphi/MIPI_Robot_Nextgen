@@ -3,6 +3,7 @@
 #include "app_context.h"
 #include "freertos/portmacro.h"
 #include "freertos/projdefs.h"
+#include <freertos/event_groups.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <math.h>
@@ -19,6 +20,7 @@ static const float TARGET_EPS_DEG =
 static float robot_height = 50.f;
 static float robot_angle = 0.f;
 static portMUX_TYPE s_servo_mux_out = portMUX_INITIALIZER_UNLOCKED;
+static app_context_t *s_servo_ctx = NULL;
 
 
 // PID gains for X-axis balancing (configurable via COMMAND_SET_SERVO_PID)
@@ -36,8 +38,10 @@ static float prev_error = 0.f;
 static float integral = 0.f;
 
 // Balancing control
-static bool balance_x_enabled = true;
+static bool balance_x_enabled = false;
+static bool balance_enable_requested = true;
 static float base_target[2] = {103.f, 85.f};
+static float s_last_pid_ms = 0.f;
 
 #define MAX_RANGE_SERVO_DEG 25
 #define MAX_DURATION_SERVO_MS 80
@@ -64,11 +68,15 @@ typedef struct {
 static servo_height_pause_t s_height_pause = {0};
 
 static void servo_dance_apply_targets(void);
-static void servo_dance_start(TickType_t now_tick);
-static void servo_dance_update(TickType_t now_tick);
-static void servo_dance_finish(void);
+static void servo_dance_start(TickType_t now_tick, float now_ms);
+static void servo_dance_update(TickType_t now_tick, float now_ms);
+static void servo_dance_finish(float now_ms);
 static void servo_height_pause_begin(void);
-static void servo_height_pause_monitor(void);
+static void servo_height_pause_monitor(float now_ms);
+static bool servo_robot_is_running(void);
+static void servo_disable_balance(const char *reason);
+static void servo_try_enable_balance(float now_ms);
+static void servo_update_balance_gate(float now_ms);
 
 static inline float clamp_deg(float a) {
   if (a < 0.0f)
@@ -84,6 +92,64 @@ static inline float clamp_between(float v, float a, float b) {
   if (v < lo) return lo;
   if (v > hi) return hi;
   return v;
+}
+
+static bool servo_robot_is_running(void) {
+  if (!s_servo_ctx || !s_servo_ctx->event_group) {
+    return false;
+  }
+  EventBits_t bits = xEventGroupGetBits(s_servo_ctx->event_group);
+  return (bits & APP_EVENT_BIT_ROBOT_RUNNING) != 0;
+}
+
+static void servo_disable_balance(const char *reason) {
+  if (!balance_x_enabled) {
+    return;
+  }
+  balance_x_enabled = false;
+  if (reason) {
+    ESP_LOGI(TAG, "Servo X balancing: DISABLED%s", reason);
+  } else {
+    ESP_LOGI(TAG, "Servo X balancing: DISABLED");
+  }
+  error = 0.f;
+  prev_error = 0.f;
+  integral = 0.f;
+}
+
+static void servo_try_enable_balance(float now_ms) {
+  if (!balance_enable_requested) {
+    return;
+  }
+  if (balance_x_enabled) {
+    return;
+  }
+  if (!servo_robot_is_running()) {
+    return;
+  }
+  if (s_height_pause.active || s_dance_state.active) {
+    return;
+  }
+  balance_x_enabled = true;
+  base_target[0] = servo_get_target_idx(0);
+  base_target[1] = servo_get_target_idx(1);
+  error = 0.f;
+  prev_error = 0.f;
+  integral = 0.f;
+  s_last_pid_ms = now_ms;
+  ESP_LOGI(TAG, "Servo X balancing: ENABLED (base0=%.1f, base1=%.1f)", base_target[0], base_target[1]);
+}
+
+static void servo_update_balance_gate(float now_ms) {
+  if (!servo_robot_is_running()) {
+    if (balance_x_enabled) {
+      servo_disable_balance(" (robot not running)");
+    }
+    return;
+  }
+  if (!balance_x_enabled) {
+    servo_try_enable_balance(now_ms);
+  }
 }
 
 esp_err_t servo_set_angle_idx(int idx, float angle) {
@@ -151,13 +217,10 @@ static void servo_height_pause_begin(void) {
     s_height_pause.prev_balance_state = balance_x_enabled;
   }
   s_height_pause.active = true;
-  balance_x_enabled = false;
-  error = 0.f;
-  prev_error = 0.f;
-  integral = 0.f;
+  servo_disable_balance(" (height adjustment)");
 }
 
-static void servo_height_pause_monitor(void) {
+static void servo_height_pause_monitor(float now_ms) {
   if (!s_height_pause.active)
     return;
   if (s_dance_state.active)
@@ -173,15 +236,12 @@ static void servo_height_pause_monitor(void) {
   if (!reached0 || !reached1)
     return;
 
-  balance_x_enabled = s_height_pause.prev_balance_state;
-  if (balance_x_enabled) {
-    error = 0.f;
-    prev_error = 0.f;
-    integral = 0.f;
-  }
   base_target[0] = target0;
   base_target[1] = target1;
   s_height_pause.active = false;
+  if (s_height_pause.prev_balance_state && balance_enable_requested) {
+    servo_try_enable_balance(now_ms);
+  }
 }
 
 float servo_get_current_idx(int idx) {
@@ -214,17 +274,19 @@ static void servo_dance_apply_targets(void) {
   servo_set_target_idx(1, right_target);
 }
 
-static void servo_dance_finish(void) {
+static void servo_dance_finish(float now_ms) {
   servo_set_target_idx(0, s_dance_state.restore_target[0]);
   servo_set_target_idx(1, s_dance_state.restore_target[1]);
   base_target[0] = s_dance_state.restore_target[0];
   base_target[1] = s_dance_state.restore_target[1];
-  balance_x_enabled = s_dance_state.prev_balance_state;
   s_dance_state.active = false;
   ESP_LOGI(TAG, "Servo dance complete");
+  if (s_dance_state.prev_balance_state && balance_enable_requested) {
+    servo_try_enable_balance(now_ms);
+  }
 }
 
-static void servo_dance_start(TickType_t now_tick) {
+static void servo_dance_start(TickType_t now_tick, float now_ms) {
   s_dance_state.active = true;
   s_dance_state.direction_high = false;
   s_dance_state.remaining_swings = SERVO_DANCE_SWEEPS * 2;
@@ -232,15 +294,12 @@ static void servo_dance_start(TickType_t now_tick) {
   s_dance_state.prev_balance_state = balance_x_enabled;
   s_dance_state.restore_target[0] = servo_get_target_idx(0);
   s_dance_state.restore_target[1] = servo_get_target_idx(1);
-  balance_x_enabled = false;
-  error = 0.f;
-  prev_error = 0.f;
-  integral = 0.f;
+  servo_disable_balance(" (dance)");
   ESP_LOGI(TAG, "Servo dance start (%d sweeps)", SERVO_DANCE_SWEEPS);
   servo_dance_apply_targets();
 }
 
-static void servo_dance_update(TickType_t now_tick) {
+static void servo_dance_update(TickType_t now_tick, float now_ms) {
   if (!s_dance_state.active)
     return;
 
@@ -249,7 +308,7 @@ static void servo_dance_update(TickType_t now_tick) {
     return;
 
   if (s_dance_state.remaining_swings == 0) {
-    servo_dance_finish();
+    servo_dance_finish(now_ms);
     return;
   }
 
@@ -310,6 +369,7 @@ static inline float ease_in_out_sine(float t) {
 
 static void servo_task(void *param) {
   app_context_t *ctx = (app_context_t *)param;
+  s_servo_ctx = ctx;
 
   servo_config_t servo_cfg = {
       .max_angle = 180,
@@ -355,14 +415,14 @@ static void servo_task(void *param) {
   float duration_ms[2] = {800, 800}; // tween start time in ms (relative)
   float start_angle[2] = {103, 85};  // angle at tween start
   float last_target[2] = {103, 85};
-  float last_pid_ms = 0.f;
 
   while (1) {
     TickType_t now_tick = xTaskGetTickCount();
     float now_ms = (float)((now_tick - start_tick) * portTICK_PERIOD_MS);
 
-    servo_dance_update(now_tick);
-    servo_height_pause_monitor();
+    servo_dance_update(now_tick, now_ms);
+    servo_height_pause_monitor(now_ms);
+    servo_update_balance_gate(now_ms);
 
 
     // Balancing PID (X-axis) -> adjusts servo targets smoothly
@@ -373,7 +433,7 @@ static void servo_task(void *param) {
         xSemaphoreGive(ctx->state_lock);
       }
 
-      float dt_ms = now_ms - last_pid_ms;
+      float dt_ms = now_ms - s_last_pid_ms;
       if (dt_ms < 0.f) dt_ms = 0.f;
       float dt_s = dt_ms * 0.001f;
       if (dt_s > 0.0005f) { // run PID when we have a valid dt
@@ -396,7 +456,7 @@ static void servo_task(void *param) {
         // Update targets (tween will handle smoothing)
         servo_set_target_idx(0, desired0);
         servo_set_target_idx(1, desired1);
-        last_pid_ms = now_ms;
+        s_last_pid_ms = now_ms;
       }
     }
 
@@ -447,21 +507,16 @@ static void servo_task(void *param) {
           }
           // Enable/disable X balancing
           if (msg.code == COMMAND_SERVO_BALANCE_X_ENABLE) {
-            balance_x_enabled = true;
-            // Use current targets as base to avoid jumps
-            base_target[0] = servo_get_target_idx(0);
-            base_target[1] = servo_get_target_idx(1);
-            // Reset PID state
-            error = 0.f;
-            prev_error = 0.f;
-            integral = 0.f;
-            last_pid_ms = now_ms;
-            ESP_LOGI(TAG, "Servo X balancing: ENABLED (base0=%.1f, base1=%.1f)", base_target[0], base_target[1]);
+            balance_enable_requested = true;
+            if (!servo_robot_is_running()) {
+              ESP_LOGW(TAG, "Servo X balancing enable requested but robot task is not running yet");
+            }
+            servo_try_enable_balance(now_ms);
           } else if (msg.code == COMMAND_SERVO_BALANCE_X_DISABLE) {
-            balance_x_enabled = false;
-            ESP_LOGI(TAG, "Servo X balancing: DISABLED");
+            balance_enable_requested = false;
+            servo_disable_balance(" (commanded)");
           } else if (msg.code == COMMAND_SERVO_DANCE) {
-            servo_dance_start(now_tick);
+            servo_dance_start(now_tick, now_ms);
           }
           break;
         default:
@@ -474,6 +529,7 @@ static void servo_task(void *param) {
 }
 
 void servo_task_start(app_context_t *ctx) {
+  s_servo_ctx = ctx;
   xTaskCreate(servo_task, "servo_task", 4096, ctx, 5, &servo_task_handle);
 }
 
@@ -482,4 +538,5 @@ void servo_task_stop(void) {
     vTaskDelete(servo_task_handle);
     servo_task_handle = NULL;
   }
+  s_servo_ctx = NULL;
 }

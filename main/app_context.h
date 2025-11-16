@@ -22,6 +22,7 @@ typedef enum {
     APP_EVENT_BIT_MOTOR_FAULT  = (1 << 7),
     APP_EVENT_BIT_VOICE_WAKE   = (1 << 8),
     APP_EVENT_BIT_COMMAND_RX   = (1 << 9),
+    APP_EVENT_BIT_ROBOT_RUNNING = (1 << 10),
 } app_event_bits_t;
 
 // Message types exchanged across tasks

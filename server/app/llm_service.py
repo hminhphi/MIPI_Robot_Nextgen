@@ -56,6 +56,7 @@ class LLMService:
 @lru_cache
 def get_llm_service() -> LLMService:
     settings = get_settings()
+    logger.info("Initializing LLM service with backend: %s", settings.llm_backend)
     if settings.llm_backend == "mock":
         backend = MockLLMBackend()
     else:

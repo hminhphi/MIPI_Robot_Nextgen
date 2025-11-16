@@ -29,9 +29,10 @@ class FasterWhisperBackend:
         from faster_whisper import WhisperModel
 
         self._model = WhisperModel(
-            str(settings.stt_model_path),
+            settings.stt_model_name,
             device="auto",
             compute_type="int8",
+            download_root="models",
         )
         self._language = settings.stt_language
 
@@ -67,5 +68,5 @@ def get_stt_service() -> SpeechToTextService:
         backend = MockSpeechToTextBackend()
     else:
         backend = FasterWhisperBackend(settings)
-        logger.info("Loaded Faster-Whisper model from %s", settings.stt_model_path)
+        logger.info("Loaded Faster-Whisper model '%s'", settings.stt_model_name)
     return SpeechToTextService(backend)
