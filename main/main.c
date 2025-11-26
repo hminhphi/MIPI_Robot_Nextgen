@@ -1,6 +1,5 @@
 #include "esp_log.h"
 #include "esp_check.h"
-#include "driver/i2c.h"
 #include "app_context.h"
 #include "app_config.h"
 #include "task_manager.h"

@@ -4,7 +4,7 @@ import serial
 import math
 
 # Initialize serial communication
-ser = serial.Serial("/dev/ttyACM0", 115200)  # Replace with your serial port
+ser = serial.Serial("/dev/ttyACM1", 115200)  # Replace with your serial port
 
 # Default PID values for PID1
 DEFAULT_KP = 0.0
@@ -208,7 +208,7 @@ kI2_label.pack(side="left")
 kI2_slider = ttk.Scale(
     kI2_frame,
     from_=0,
-    to=current_kI2 + 0.5,
+    to=current_kI2 + 20,
     orient="horizontal",
     command=lambda v: update_label(kI2_slider, kI2_label),
 )

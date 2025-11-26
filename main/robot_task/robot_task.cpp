@@ -221,7 +221,8 @@ static void caculate_pid(app_context_t *ctx) {
 
   float error_pos_left = as5600_left.getAngle() - target_left;
   float error_pos_right = -(as5600_right.getAngle() - target_right);
-
+  float vel_left = motorLeft.shaftVelocity();
+  float vel_right = motorRight.shaftVelocity();
   float output_pos =
       pid_pos(lpf_error_pos((error_pos_left + error_pos_right) / 2));
   float output_dir = pid_dir(lpf_error_dir(error_pos_left - error_pos_right));

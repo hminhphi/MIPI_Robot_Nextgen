@@ -1,0 +1,3 @@
+[submodule "android_controller_app"]
+	path = android_controller_app
+	url = git@github.com:babynghe2003/MIPI_Robot_Android.git

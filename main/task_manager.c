@@ -8,6 +8,7 @@
 #include "command/commander_task.h"
 #include "voice/voice_command_task.h"
 #include "websocket/voice_ws_client.h"
+#include "ble_server/ble_server_task.h"
 #include "esp_log.h"
 #include "tca9548a.h"
 #include <freertos/event_groups.h>
@@ -64,6 +65,12 @@ void task_manager_start_tasks(app_context_t *ctx) {
     // Start display task first to ensure it initializes before robot task
     display_task_start(ctx);
 
+// #ifndef CONFIG_GAMEPAD_TASK_ENABLED
+//     // Start BLE server for Android app control
+//     ble_server_task_start(ctx);
+//     ESP_LOGI(TAG, "BLE server started for mobile app control");
+// #endif
+
     // Start supporting tasks that do not depend on BLDC readiness
     servo_task_start(ctx);
     led_task_start(ctx);
@@ -72,32 +79,45 @@ void task_manager_start_tasks(app_context_t *ctx) {
     // Bring up the robot task so it can handle FOC initialization
     robot_task_start(ctx);
 
-    ESP_LOGI(TAG, "Waiting for BLDC FOC initialization to complete before starting voice stack");
+    ESP_LOGI(TAG, "Waiting for BLDC FOC initialization to complete before starting command stack");
     xEventGroupWaitBits(ctx->event_group,
                         APP_EVENT_BIT_BLDC_READY,
                         pdFALSE,
                         pdTRUE,
                         portMAX_DELAY);
-    ESP_LOGI(TAG, "BLDC ready flag received, starting voice + command stack");
+    ESP_LOGI(TAG, "BLDC ready flag received, starting command stack");
 
+// #ifndef CONFIG_GAMEPAD_TASK_ENABLED
     commander_task_start(ctx);
     esp_err_t ws_err = voice_ws_client_init(ctx);
     if (ws_err != ESP_OK) {
         ESP_LOGE(TAG, "Voice WS client init failed: %s", esp_err_to_name(ws_err));
     }
     voice_command_task_start(ctx);
+// #else
+//     ESP_LOGI(TAG, "Commander and voice tasks disabled (gamepad mode enabled)");
+// #endif
 }
 
 void task_manager_stop_tasks(void) {
     // Stop robot task first (reverse order of start)
     robot_task_stop();
     
-    // Stop other tasks
+// #ifndef CONFIG_GAMEPAD_TASK_ENABLED
+    // Stop voice and command tasks
     voice_command_task_stop();
     commander_task_stop();
+// #endif
+    
+    // Stop other tasks
     monitor_task_stop();
     led_task_stop();
     servo_task_stop();
+    
+// #ifndef CONFIG_GAMEPAD_TASK_ENABLED
+//     // Stop BLE server
+//     ble_server_task_stop();
+// #endif
     
     // Stop display task last
     display_task_stop();
