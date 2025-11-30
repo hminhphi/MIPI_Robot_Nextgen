@@ -13,284 +13,238 @@
 
 static const char *TAG = "BLE_Server";
 
-// UUID definitions matching Android app constants
-#define BLE_SERVICE_UUID          0xDEF0  // Base: 12345678-1234-5678-1234-56789abcdef0
-#define BLE_CHAR_COMMAND_UUID     0xDEF1  // Command characteristic (write)
-#define BLE_CHAR_STATUS_UUID      0xDEF2  // Status characteristic (read/notify)
+// --- UUID Definitions (16-bit for simplicity) ---
+#define ROBOT_SVC_UUID              0x00FF
 
-// UUIDs in 128-bit format
-static const ble_uuid128_t gatt_svr_svc_uuid =
-    BLE_UUID128_INIT(0xf0, 0xde, 0xca, 0xab, 0x89, 0x67, 0x34, 0x12,
-                     0x78, 0x56, 0x34, 0x12, 0xf0, 0xde, 0, 0);
+#define CHR_PID1_UUID               0xFF01 // R/W: float[3] {kp, ki, kd}
+#define CHR_PID2_UUID               0xFF02 // R/W: float[3]
+#define CHR_PID3_UUID               0xFF03 // R/W: float[3]
+#define CHR_PID4_UUID               0xFF04 // R/W: float[3]
 
-static const ble_uuid128_t gatt_svr_chr_command_uuid =
-    BLE_UUID128_INIT(0xf1, 0xde, 0xca, 0xab, 0x89, 0x67, 0x34, 0x12,
-                     0x78, 0x56, 0x34, 0x12, 0xf1, 0xde, 0, 0);
+#define CHR_VELOCITY_UUID           0xFF05 // R/W: float
+#define CHR_YAW_ANGLE_UUID          0xFF06 // R/W: float
+#define CHR_PITCH_AXIS_UUID         0xFF07 // R: float
+#define CHR_PITCH_OFFSET_UUID       0xFF08 // R/W: float
 
-static const ble_uuid128_t gatt_svr_chr_status_uuid =
-    BLE_UUID128_INIT(0xf2, 0xde, 0xca, 0xab, 0x89, 0x67, 0x34, 0x12,
-                     0x78, 0x56, 0x34, 0x12, 0xf2, 0xde, 0, 0);
+#define CHR_ROBOT_HEIGHT_UUID       0xFF09 // R/W: float
+#define CHR_LEFT_LEG_UUID           0xFF0A // R/W: float
+#define CHR_RIGHT_LEG_UUID          0xFF0B // R/W: float
+
+#define CHR_FALLEN_UUID             0xFF0C // Notify: uint8_t
+#define CHR_ACTION_UUID             0xFF0D // Write: uint8_t (0:Stop, 1:Start, 2:Dance)
+
+// --- Data Structures ---
+typedef struct {
+    float kp;
+    float ki;
+    float kd;
+} pid_param_t;
+
+static pid_param_t s_pid[4];
+static float s_velocity = 0.0f;
+static float s_yaw_angle = 0.0f;
+static float s_pitch_axis = 0.0f;
+static float s_pitch_offset = 0.0f;
+static float s_robot_height = 0.0f;
+static float s_left_leg = 0.0f;
+static float s_right_leg = 0.0f;
+static uint8_t s_fallen_status = 0;
+
+static uint16_t s_fallen_val_handle; // Handle for notifying fallen status
 
 static app_context_t *s_app_ctx = NULL;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint8_t s_addr_type;
 
-// Forward declarations
-static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
-                               struct ble_gatt_access_ctxt *ctxt, void *arg);
-static void handle_ble_command(const char *line, app_context_t *ctx);
+// --- Helper Functions ---
+static int float_arr_to_om(struct os_mbuf *om, const float *arr, int count) {
+    return os_mbuf_append(om, arr, count * sizeof(float));
+}
 
-// GATT service definition
+static int float_to_om(struct os_mbuf *om, float val) {
+    return os_mbuf_append(om, &val, sizeof(float));
+}
+
+static int u8_to_om(struct os_mbuf *om, uint8_t val) {
+    return os_mbuf_append(om, &val, sizeof(uint8_t));
+}
+
+// --- GATT Access Callback ---
+static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
+                               struct ble_gatt_access_ctxt *ctxt, void *arg) {
+    uint16_t uuid = ble_uuid_u16(ctxt->chr->uuid);
+    int rc = 0;
+
+    // --- PID Characteristics ---
+    if (uuid >= CHR_PID1_UUID && uuid <= CHR_PID4_UUID) {
+        int idx = uuid - CHR_PID1_UUID;
+        if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+            return float_arr_to_om(ctxt->om, (float*)&s_pid[idx], 3);
+        } else if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            if (ctxt->om->om_len == sizeof(pid_param_t)) {
+                os_mbuf_copydata(ctxt->om, 0, sizeof(pid_param_t), &s_pid[idx]);
+                ESP_LOGI(TAG, "Write PID%d: P=%.2f I=%.2f D=%.2f", idx + 1, s_pid[idx].kp, s_pid[idx].ki, s_pid[idx].kd);
+                // TODO: Send updated PID to robot task
+                return 0;
+            }
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+    }
+
+    // --- Velocity ---
+    if (uuid == CHR_VELOCITY_UUID) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_velocity);
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            if (ctxt->om->om_len == sizeof(float)) {
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_velocity);
+                ESP_LOGI(TAG, "Write Velocity: %.2f", s_velocity);
+                // TODO: Send velocity command to robot task
+                return 0;
+            }
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+    }
+
+    // --- Yaw Angle ---
+    if (uuid == CHR_YAW_ANGLE_UUID) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_yaw_angle);
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            if (ctxt->om->om_len == sizeof(float)) {
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_yaw_angle);
+                ESP_LOGI(TAG, "Write Yaw: %.2f", s_yaw_angle);
+                // TODO: Send yaw command to robot task
+                return 0;
+            }
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+    }
+
+    // --- Pitch Axis (Read Only) ---
+    if (uuid == CHR_PITCH_AXIS_UUID) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+            // TODO: Read actual pitch from sensor/context
+            return float_to_om(ctxt->om, s_pitch_axis);
+        }
+        return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+    }
+
+    // --- Pitch Offset ---
+    if (uuid == CHR_PITCH_OFFSET_UUID) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_pitch_offset);
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            if (ctxt->om->om_len == sizeof(float)) {
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_pitch_offset);
+                ESP_LOGI(TAG, "Write Pitch Offset: %.2f", s_pitch_offset);
+                // TODO: Update pitch offset
+                return 0;
+            }
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+    }
+
+    // --- Robot Height ---
+    if (uuid == CHR_ROBOT_HEIGHT_UUID) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_robot_height);
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            if (ctxt->om->om_len == sizeof(float)) {
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_robot_height);
+                ESP_LOGI(TAG, "Write Robot Height: %.2f", s_robot_height);
+                // TODO: Update robot height
+                return 0;
+            }
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+    }
+
+    // --- Left Leg Height ---
+    if (uuid == CHR_LEFT_LEG_UUID) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_left_leg);
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            if (ctxt->om->om_len == sizeof(float)) {
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_left_leg);
+                ESP_LOGI(TAG, "Write Left Leg: %.2f", s_left_leg);
+                // TODO: Update left leg
+                return 0;
+            }
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+    }
+
+    // --- Right Leg Height ---
+    if (uuid == CHR_RIGHT_LEG_UUID) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_right_leg);
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            if (ctxt->om->om_len == sizeof(float)) {
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_right_leg);
+                ESP_LOGI(TAG, "Write Right Leg: %.2f", s_right_leg);
+                // TODO: Update right leg
+                return 0;
+            }
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+    }
+
+    // --- Fallen Status (Notify/Read) ---
+    if (uuid == CHR_FALLEN_UUID) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return u8_to_om(ctxt->om, s_fallen_status);
+        return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+    }
+
+    // --- Action (Write Only) ---
+    if (uuid == CHR_ACTION_UUID) {
+        if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+            if (ctxt->om->om_len == sizeof(uint8_t)) {
+                uint8_t action;
+                os_mbuf_copydata(ctxt->om, 0, sizeof(uint8_t), &action);
+                ESP_LOGI(TAG, "Write Action: %d", action);
+                // TODO: Handle action (0:Stop, 1:Start, 2:Dance)
+                return 0;
+            }
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+        return BLE_ATT_ERR_READ_NOT_PERMITTED;
+    }
+
+    return BLE_ATT_ERR_UNLIKELY;
+}
+
+// --- GATT Service Definition ---
 static const struct ble_gatt_svc_def gatt_svr_svcs[] = {
     {
         .type = BLE_GATT_SVC_TYPE_PRIMARY,
-        .uuid = &gatt_svr_svc_uuid.u,
+        .uuid = BLE_UUID16_DECLARE(ROBOT_SVC_UUID),
         .characteristics = (struct ble_gatt_chr_def[]){
-            {
-                // Command characteristic - write only
-                .uuid = &gatt_svr_chr_command_uuid.u,
-                .access_cb = gatt_svr_chr_access,
-                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
-            },
-            {
-                // Status characteristic - read/notify
-                .uuid = &gatt_svr_chr_status_uuid.u,
-                .access_cb = gatt_svr_chr_access,
+            // PID 1-4
+            { .uuid = BLE_UUID16_DECLARE(CHR_PID1_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_PID2_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_PID3_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_PID4_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            
+            // Movement & State
+            { .uuid = BLE_UUID16_DECLARE(CHR_VELOCITY_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_YAW_ANGLE_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_PITCH_AXIS_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ },
+            { .uuid = BLE_UUID16_DECLARE(CHR_PITCH_OFFSET_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            
+            // Height Control
+            { .uuid = BLE_UUID16_DECLARE(CHR_ROBOT_HEIGHT_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_LEFT_LEG_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_RIGHT_LEG_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            
+            // Notifications & Actions
+            { 
+                .uuid = BLE_UUID16_DECLARE(CHR_FALLEN_UUID), 
+                .access_cb = gatt_svr_chr_access, 
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &s_fallen_val_handle 
             },
-            {
-                0, // No more characteristics
-            }},
+            { .uuid = BLE_UUID16_DECLARE(CHR_ACTION_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_WRITE },
+            
+            { 0 }
+        },
     },
-    {
-        0, // No more services
-    },
+    { 0 },
 };
-
-/**
- * @brief Parse and handle incoming BLE command
- * 
- * Reuses command parsing logic from commander_task to route commands
- * to robot_queue and servo_queue based on command type.
- */
-static void handle_ble_command(const char *line, app_context_t *ctx) {
-  if (!line || !*line || !ctx)
-    return;
-
-  char cmd = line[0];
-  float val = 0.0f;
-  if (strlen(line) > 1) {
-    val = strtof(line + 1, NULL);
-  }
-
-  app_message_t msg = {.fargs = {NAN, NAN, NAN, NAN}};
-  bool ok = true;
-
-  switch (cmd) {
-  // PID1 - BLDC Motor Control
-  case 'P':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_UPDATE_PID1;
-    msg.fargs[0] = val;
-    break;
-  case 'I':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_UPDATE_PID1;
-    msg.fargs[1] = val;
-    break;
-  case 'D':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_UPDATE_PID1;
-    msg.fargs[2] = val;
-    break;
-
-  // PID2 - Position Control
-  case 'Q':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_UPDATE_PID2;
-    msg.fargs[0] = val;
-    break;
-  case 'W':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_UPDATE_PID2;
-    msg.fargs[1] = val;
-    break;
-  case 'R':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_UPDATE_PID2;
-    msg.fargs[2] = val;
-    break;
-
-  // PID3 - Servo PID
-  case 'A':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO_PID;
-    msg.fargs[0] = val;
-    break;
-  case 'B':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO_PID;
-    msg.fargs[1] = val;
-    break;
-  case 'C':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO_PID;
-    msg.fargs[2] = val;
-    break;
-
-  // Movement commands
-  case 'f':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_FORWARD;
-    msg.fargs[0] = val;
-    break;
-  case 'b':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_BACKWARD;
-    msg.fargs[0] = val;
-    break;
-  case 'l':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_LEFT;
-    msg.fargs[0] = val;
-    break;
-  case 'r':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_RIGHT;
-    msg.fargs[0] = val;
-    break;
-  case 'S':
-    // Stop command - send zero velocity
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_FORWARD;
-    msg.fargs[0] = 0.0f;
-    break;
-
-  // Servo commands
-  case 'X':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO;
-    msg.fargs[0] = val;
-    break;
-  case 'Y':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO;
-    msg.fargs[1] = val;
-    break;
-  case 'Z': {
-    float a0 = NAN, a1 = NAN;
-    if (strlen(line) > 1) {
-      if (sscanf(line + 1, "%f %f", &a0, &a1) < 1) {
-        a0 = NAN;
-        a1 = NAN;
-      }
-    }
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO;
-    msg.fargs[0] = a0;
-    msg.fargs[1] = a1;
-    break;
-  }
-  case 'V':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO;
-    msg.fargs[2] = val;
-    break;
-  case 'E':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SERVO_BALANCE_X_ENABLE;
-    break;
-  case 'e':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SERVO_BALANCE_X_DISABLE;
-    break;
-  case 'd':
-    msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SERVO_DANCE;
-    break;
-
-  default:
-    ESP_LOGW(TAG, "Unknown BLE cmd: %c", cmd);
-    ok = false;
-    break;
-  }
-
-  if (ok) {
-    // Route to appropriate queue
-    switch (msg.code) {
-    case COMMAND_UPDATE_PID1:
-    case COMMAND_UPDATE_PID2:
-    case COMMAND_UPDATE_PID3:
-    case COMMAND_LEFT:
-    case COMMAND_RIGHT:
-    case COMMAND_FORWARD:
-    case COMMAND_BACKWARD:
-      if (ctx->robot_queue) {
-        xQueueSend(ctx->robot_queue, &msg, 0);
-      }
-      break;
-    case COMMAND_SET_SERVO:
-    case COMMAND_SET_SERVO_PID:
-    case COMMAND_SERVO_BALANCE_X_ENABLE:
-    case COMMAND_SERVO_BALANCE_X_DISABLE:
-    case COMMAND_SERVO_DANCE:
-      if (ctx->servo_queue) {
-        xQueueSend(ctx->servo_queue, &msg, 0);
-      }
-      break;
-    default:
-      break;
-    }
-    ESP_LOGI(TAG, "BLE cmd %c -> OK (%.3f)", cmd, val);
-  }
-}
-
-/**
- * @brief GATT characteristic access callback
- */
-static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
-                               struct ble_gatt_access_ctxt *ctxt, void *arg) {
-  const ble_uuid_t *uuid = ctxt->chr->uuid;
-  int rc;
-
-  // Command characteristic - write
-  if (ble_uuid_cmp(uuid, &gatt_svr_chr_command_uuid.u) == 0) {
-    if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
-      // Extract command string from write buffer
-      uint16_t om_len = OS_MBUF_PKTLEN(ctxt->om);
-      char cmd_buf[256];
-      if (om_len >= sizeof(cmd_buf)) {
-        om_len = sizeof(cmd_buf) - 1;
-      }
-      rc = ble_hs_mbuf_to_flat(ctxt->om, cmd_buf, om_len, NULL);
-      if (rc == 0) {
-        cmd_buf[om_len] = '\0';
-        ESP_LOGI(TAG, "Received BLE command: %s", cmd_buf);
-        
-        // Parse newline-separated commands
-        char *line = strtok(cmd_buf, "\n");
-        while (line != NULL) {
-          handle_ble_command(line, s_app_ctx);
-          line = strtok(NULL, "\n");
-        }
-      }
-      return 0;
-    }
-    return BLE_ATT_ERR_UNLIKELY;
-  }
-
-  // Status characteristic - read
-  if (ble_uuid_cmp(uuid, &gatt_svr_chr_status_uuid.u) == 0) {
-    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-      const char *status = s_conn_handle != BLE_HS_CONN_HANDLE_NONE ? "connected" : "disconnected";
-      rc = os_mbuf_append(ctxt->om, status, strlen(status));
-      return rc == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
-    }
-    return BLE_ATT_ERR_UNLIKELY;
-  }
-
-  return BLE_ATT_ERR_UNLIKELY;
-}
 
 /**
  * @brief GAP event callback

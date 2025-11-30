@@ -52,12 +52,14 @@ LowPassFilter lpf_error_pos{0.11f}; // Filter for position error used by pid_pos
 LowPassFilter lpf_error_dir{
     0.05f}; // Filter for direction error used by pid_dir
 
+static float max_velocity = 3.5f; // Default velocity rad/s
 static float target_left = 0;
 static float target_right = 0;
 static float target_move_left = 0;
 static float target_move_right = 0;
 static int64_t move_time = 0;
 static float error_arr[50] = {0};
+static int64_t prev_time_us = esp_timer_get_time();
 
 // Function to update PID parameters based on command
 static void update_pid_parameters(app_command_type_t command, float *fargs) {
@@ -95,7 +97,7 @@ static void update_pid_parameters(app_command_type_t command, float *fargs) {
     }
     break;
 
-  case COMMAND_UPDATE_PID3: // pid_dir
+  case COMMAND_UPDATE_PID4: // pid_vel (velocity)
     if (!isnan(fargs[0])) {
       pid_dir.P = fargs[0];
       ESP_LOGI(TAG, "Updated pid_dir P: %.6f", fargs[0]);
@@ -107,6 +109,13 @@ static void update_pid_parameters(app_command_type_t command, float *fargs) {
     if (!isnan(fargs[2])) {
       pid_dir.D = fargs[2];
       ESP_LOGI(TAG, "Updated pid_dir D: %.6f", fargs[2]);
+    }
+    break;
+
+  case COMMAND_SET_MAX_VELOCITY:
+    if (!isnan(fargs[0])) {
+      max_velocity = fargs[0];
+      ESP_LOGI(TAG, "Updated max_velocity: %.6f", fargs[0]);
     }
     break;
 
@@ -210,19 +219,35 @@ static void caculate_pid(app_context_t *ctx) {
 
     xSemaphoreGive(ctx->state_lock);
   }
-  if (fabsf(target_left - target_move_left) > 0.01) {
 
-    target_left += (target_move_left - target_left)*0.01;
+  int64_t now = esp_timer_get_time();
+  float dt = (now - prev_time_us) * 1e-6f;
+  prev_time_us = now;
+  if (dt <= 0) dt = 1e-3f;
+
+  if (fabsf(target_left - target_move_left) > 0.01f) {
+    // compute the desired step (small smoothing factor)
+    float step = (target_move_left - target_left) * 0.02f;
+    // maximum allowed angle change this loop (rad) = max_velocity (rad/s) * dt (s)
+    float max_step = max_velocity * dt;
+    // limit step magnitude to ensure angle rate does not exceed max_velocity
+    if (fabsf(step) > max_step) {
+      step = copysignf(max_step, step);
+    }
+    target_left += step;
   }
-  if (fabsf(target_right - target_move_right) > 0.01) {
-
-    target_right+= (target_move_right- target_right)*0.01;
+  if (fabsf(target_right - target_move_right) > 0.01f) {
+    float step = (target_move_right - target_right) * 0.02f;
+    float max_step = max_velocity * dt;
+    if (fabsf(step) > max_step) {
+      step = copysignf(max_step, step);
+    }
+    target_right += step;
   }
 
   float error_pos_left = as5600_left.getAngle() - target_left;
   float error_pos_right = -(as5600_right.getAngle() - target_right);
-  float vel_left = motorLeft.shaftVelocity();
-  float vel_right = motorRight.shaftVelocity();
+
   float output_pos =
       pid_pos(lpf_error_pos((error_pos_left + error_pos_right) / 2));
   float output_dir = pid_dir(lpf_error_dir(error_pos_left - error_pos_right));
@@ -456,7 +481,9 @@ static void robot_task(void *param) {
           // Handle PID parameter updates
           if (msg.code == COMMAND_UPDATE_PID1 ||
               msg.code == COMMAND_UPDATE_PID2 ||
-              msg.code == COMMAND_UPDATE_PID3) {
+              msg.code == COMMAND_UPDATE_PID3 ||
+              msg.code == COMMAND_UPDATE_PID4 ||
+              msg.code == COMMAND_SET_MAX_VELOCITY) {
             update_pid_parameters((app_command_type_t)msg.code, msg.fargs);
           } else {
             // Handle other movement commands
@@ -473,18 +500,18 @@ static void robot_task(void *param) {
               break;
             case COMMAND_LEFT:
               ESP_LOGI(TAG, "Moving left");
-              target_move_left = target_left + 3.14;
-              target_move_right = target_right + 3.14;
+              target_move_left = target_left +  WHEEL_DISTANCE_M / WHEEL_RADIUS_M / 2 * 3.14;
+              target_move_right = target_right +  WHEEL_DISTANCE_M / WHEEL_RADIUS_M / 2 * 3.14;
               break;
             case COMMAND_RIGHT:
               ESP_LOGI(TAG, "Moving right");
-              target_move_left = target_left - 3.14;
-              target_move_right = target_right - 3.14;
+              target_move_left = target_left -  WHEEL_DISTANCE_M / WHEEL_RADIUS_M / 2 * 3.14;
+              target_move_right = target_right -  WHEEL_DISTANCE_M / WHEEL_RADIUS_M / 2 * 3.14;
               break;
             case COMMAND_AROUND:
               ESP_LOGI(TAG, "Moving right");
-              target_move_left = target_left - 4*3.14;
-              target_move_right = target_right - 4*3.14;
+              target_move_left = target_left -  WHEEL_DISTANCE_M / WHEEL_RADIUS_M * 2 * 3.14;
+              target_move_right = target_right -  WHEEL_DISTANCE_M / WHEEL_RADIUS_M * 2 * 3.14;
               break;
             default:
               ESP_LOGW(TAG, "Unknown command code: %lu",

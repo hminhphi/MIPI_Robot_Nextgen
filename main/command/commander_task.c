@@ -55,19 +55,41 @@ static void handle_line(const char *line, app_context_t *ctx) {
     msg.fargs[2] = val;
     break;
 
+  case 'T':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_UPDATE_PID4;
+    msg.fargs[0] = val;
+    break;
+  case 'U':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_UPDATE_PID4;
+    msg.fargs[1] = val;
+    break;
+  case 'O':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_UPDATE_PID4;
+    msg.fargs[2] = val;
+    break;
+
+  case 'M':
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_SET_MAX_VELOCITY;
+    msg.fargs[0] = val;
+    break;
+
   case 'A':
     msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO_PID;
+    msg.code = COMMAND_UPDATE_PID3;
     msg.fargs[0] = val;
     break;
   case 'B':
     msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO_PID;
+    msg.code = COMMAND_UPDATE_PID3;
     msg.fargs[1] = val;
     break;
   case 'C':
     msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SET_SERVO_PID;
+    msg.code = COMMAND_UPDATE_PID3;
     msg.fargs[2] = val;
     break;
 
@@ -148,6 +170,8 @@ static void handle_line(const char *line, app_context_t *ctx) {
   case COMMAND_UPDATE_PID1:
   case COMMAND_UPDATE_PID2:
   case COMMAND_UPDATE_PID3:
+  case COMMAND_UPDATE_PID4:
+  case COMMAND_SET_MAX_VELOCITY:
   case COMMAND_LEFT:
   case COMMAND_RIGHT:
   case COMMAND_FORWARD:

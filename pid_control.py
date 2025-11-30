@@ -4,7 +4,7 @@ import serial
 import math
 
 # Initialize serial communication
-ser = serial.Serial("/dev/ttyACM1", 115200)  # Replace with your serial port
+ser = serial.Serial("/dev/ttyACM0", 115200)  # Replace with your serial port
 
 # Default PID values for PID1
 DEFAULT_KP = 0.0
@@ -20,6 +20,14 @@ DEFAULT_KP3 = 0.0
 DEFAULT_KI3 = 0.0
 DEFAULT_KD3 = 0.0
 
+# Default PID values for PID4 (Velocity Control)
+DEFAULT_KP4 = 0.0
+DEFAULT_KI4 = 0.0
+DEFAULT_KD4 = 0.0
+
+# Default max velocity (rad/s)
+DEFAULT_MAX_VELOCITY = 0.3
+
 # Current PID values from main.cpp
 current_kP = DEFAULT_KP
 current_kI = DEFAULT_KI
@@ -30,6 +38,10 @@ current_kD2 = DEFAULT_KD2
 current_kP3 = DEFAULT_KP3
 current_kI3 = DEFAULT_KI3
 current_kD3 = DEFAULT_KD3
+current_kP4 = DEFAULT_KP4
+current_kI4 = DEFAULT_KI4
+current_kD4 = DEFAULT_KD4
+current_max_velocity = DEFAULT_MAX_VELOCITY
 
 # Current targetLegCommand value
 current_target_leg_command = 50.0  # Default value
@@ -46,6 +58,10 @@ def send_pid_values():
     kP3 = kP3_slider.get()
     kI3 = kI3_slider.get()
     kD3 = kD3_slider.get()
+    kP4 = kP4_slider.get()
+    kI4 = kI4_slider.get()
+    kD4 = kD4_slider.get()
+    max_velocity = max_velocity_slider.get()
 
     ser.write(f"P{kP:.8f}\n".encode())
     ser.write(f"I{kI:.8f}\n".encode())
@@ -56,6 +72,9 @@ def send_pid_values():
     ser.write(f"A{kP3:.8f}\n".encode())
     ser.write(f"B{kI3:.8f}\n".encode())
     ser.write(f"C{kD3:.8f}\n".encode())
+    ser.write(f"T{kP4:.8f}\n".encode())
+    ser.write(f"U{kI4:.8f}\n".encode())
+    ser.write(f"O{kD4:.8f}\n".encode())
 
 
 # BLDC control commands
@@ -90,6 +109,12 @@ def servo_balance_x_disable():
 def send_target_leg_command():
     target_leg_command = target_leg_command_slider.get()
     ser.write(f"V{target_leg_command:.8f}\n".encode())
+
+
+# Function to send max velocity
+def send_max_velocity():
+    max_vel = max_velocity_slider.get()
+    ser.write(f"M{max_vel:.8f}\n".encode())
 
 
 # Function to send movement commands
@@ -190,7 +215,7 @@ kP2_label = ttk.Label(
 kP2_label.pack(side="left")
 kP2_slider = ttk.Scale(
     kP2_frame,
-    from_=0,
+    from_=-10,
     to=10,
     orient="horizontal",
     command=lambda v: update_label(kP2_slider, kP2_label),
@@ -207,7 +232,7 @@ kI2_label = ttk.Label(
 kI2_label.pack(side="left")
 kI2_slider = ttk.Scale(
     kI2_frame,
-    from_=0,
+    from_=-20,
     to=current_kI2 + 20,
     orient="horizontal",
     command=lambda v: update_label(kI2_slider, kI2_label),
@@ -224,7 +249,7 @@ kD2_label = ttk.Label(
 kD2_label.pack(side="left")
 kD2_slider = ttk.Scale(
     kD2_frame,
-    from_=0,
+    from_=-2.5,
     to=2.5,
     orient="horizontal",
     command=lambda v: update_label(kD2_slider, kD2_label),
@@ -240,7 +265,7 @@ kP3_label = ttk.Label(kP3_frame, text=f"{current_kP3:.8f}")
 kP3_label.pack(side="left")
 kP3_slider = ttk.Scale(
     kP3_frame,
-    from_=-1,
+    from_=-3,
     to=3,
     orient="horizontal",
     command=lambda v: update_label(kP3_slider, kP3_label),
@@ -277,6 +302,68 @@ kD3_slider = ttk.Scale(
 )
 kD3_slider.set(current_kD3)
 kD3_slider.pack(side="left", fill="x", expand=True)
+
+# PID4 sliders (Velocity Control)
+ttk.Label(root, text="PID4 - Velocity Control - kP").pack()
+kP4_frame = ttk.Frame(root)
+kP4_frame.pack(fill="x", padx=20)
+kP4_label = ttk.Label(kP4_frame, text=f"{current_kP4:.8f}")
+kP4_label.pack(side="left")
+kP4_slider = ttk.Scale(
+    kP4_frame,
+    from_=-5,
+    to=5,
+    orient="horizontal",
+    command=lambda v: update_label(kP4_slider, kP4_label),
+)
+kP4_slider.set(current_kP4)
+kP4_slider.pack(side="left", fill="x", expand=True)
+
+ttk.Label(root, text="PID4 - Velocity Control - kI").pack()
+kI4_frame = ttk.Frame(root)
+kI4_frame.pack(fill="x", padx=20)
+kI4_label = ttk.Label(kI4_frame, text=f"{current_kI4:.8f}")
+kI4_label.pack(side="left")
+kI4_slider = ttk.Scale(
+    kI4_frame,
+    from_=-5,
+    to=5,
+    orient="horizontal",
+    command=lambda v: update_label(kI4_slider, kI4_label),
+)
+kI4_slider.set(current_kI4)
+kI4_slider.pack(side="left", fill="x", expand=True)
+
+ttk.Label(root, text="PID4 - Velocity Control - kD").pack()
+kD4_frame = ttk.Frame(root)
+kD4_frame.pack(fill="x", padx=20)
+kD4_label = ttk.Label(kD4_frame, text=f"{current_kD4:.8f}")
+kD4_label.pack(side="left")
+kD4_slider = ttk.Scale(
+    kD4_frame,
+    from_=-5,
+    to=5,
+    orient="horizontal",
+    command=lambda v: update_label(kD4_slider, kD4_label),
+)
+kD4_slider.set(current_kD4)
+kD4_slider.pack(side="left", fill="x", expand=True)
+
+# Max Velocity slider
+ttk.Label(root, text="Max Velocity (rad/s)").pack()
+max_velocity_frame = ttk.Frame(root)
+max_velocity_frame.pack(fill="x", padx=20)
+max_velocity_label = ttk.Label(max_velocity_frame, text=f"{current_max_velocity:.8f}")
+max_velocity_label.pack(side="left")
+max_velocity_slider = ttk.Scale(
+    max_velocity_frame,
+    from_=0,
+    to=6.0,
+    orient="horizontal",
+    command=lambda v: (update_label(max_velocity_slider, max_velocity_label), send_max_velocity()),
+)
+max_velocity_slider.set(current_max_velocity)
+max_velocity_slider.pack(side="left", fill="x", expand=True)
 
 # Slider for targetLegCommand
 ttk.Label(root, text="Target Leg Command").pack()

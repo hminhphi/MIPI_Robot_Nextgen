@@ -11,6 +11,9 @@
 #define I2C_MASTER_SDA_IO GPIO_NUM_8 // I2C master data (ESP32-S3)
 #define I2C_MASTER_FREQ_HZ 400000    // I2C master clock frequency
 
+#define WHEEL_RADIUS_M 0.065f  // Wheel radius in meters (65mm)
+#define WHEEL_DISTANCE_M 0.17f // Distance between wheels in meters (170mm)
+
 // Left Sensor Channel
 #define LEFT_CHANNEL 1
 #define RIGHT_CHANNEL 0
@@ -37,10 +40,15 @@
 #define DEFAULT_KI2 0.0000
 #define DEFAULT_KD2 0.95 
 
-// Default PID values for PID3
+// Default PID values for PID3 (Direction)
 #define DEFAULT_KP3 0.3
 #define DEFAULT_KI3 0.00
 #define DEFAULT_KD3 0.05
+
+// Default PID values for PID4 (Velocity)
+#define DEFAULT_KP4 1.0
+#define DEFAULT_KI4 0.0
+#define DEFAULT_KD4 0.1
 
 #define MAX_SERVO_0 118
 #define MIN_SERVO_0 93

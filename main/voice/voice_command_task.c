@@ -188,6 +188,8 @@ app_message_t command_action(int voice_command_id) {
     msg.code = COMMAND_RIGHT;
     break;
   case VOICE_COMMAND_TURN_AROUND:
+    msg.type = APP_MSG_COMMAND;
+    msg.code = COMMAND_AROUND;
     break;
   case VOICE_COMMAND_DANCE:
     msg.type = APP_MSG_COMMAND;
@@ -291,12 +293,12 @@ void detect_Task(void *arg) {
       }
     }
 
-    if (s_llm_session_active) {
-      voice_llm_session_guard(ctx, afe_data);
-      if (s_llm_session_active) {
-        continue;
-      }
-    }
+    // if (s_llm_session_active) {
+    //   voice_llm_session_guard(ctx, afe_data);
+    //   if (s_llm_session_active) {
+    //     continue;
+    //   }
+    // }
 
     if (wakeup_flag == 1) {
       esp_mn_state_t mn_state = multinet->detect(model_data, res->data);
@@ -314,10 +316,10 @@ void detect_Task(void *arg) {
               i + 1, mn_result->command_id[i], mn_result->phrase_id[i],
               mn_result->string, mn_result->prob[i]);
         }
-        if (mn_result->num > 0 && voice_should_route_to_llm(mn_result)) {
-          voice_llm_session_start(ctx, afe_data, mn_result);
-          continue;
-        }
+        // if (mn_result->num > 0 && voice_should_route_to_llm(mn_result)) {
+        //   voice_llm_session_start(ctx, afe_data, mn_result);
+        //   continue;
+        // }
 
         if (mn_result->num > 0) {
           app_message_t msg = command_action(mn_result->command_id[0]);
@@ -329,6 +331,7 @@ void detect_Task(void *arg) {
           case COMMAND_RIGHT:
           case COMMAND_FORWARD:
           case COMMAND_BACKWARD:
+          case COMMAND_AROUND:
             xQueueSend(ctx->robot_queue, &msg, 0);
             break;
           case COMMAND_SET_SERVO:
