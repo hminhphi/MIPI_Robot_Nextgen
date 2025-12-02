@@ -67,7 +67,7 @@ void task_manager_start_tasks(app_context_t *ctx) {
 
 // #ifndef CONFIG_GAMEPAD_TASK_ENABLED
 //     // Start BLE server for Android app control
-//     ble_server_task_start(ctx);
+    ble_server_task_start(ctx);
 //     ESP_LOGI(TAG, "BLE server started for mobile app control");
 // #endif
 
@@ -116,7 +116,7 @@ void task_manager_stop_tasks(void) {
     
 // #ifndef CONFIG_GAMEPAD_TASK_ENABLED
 //     // Stop BLE server
-//     ble_server_task_stop();
+    ble_server_task_stop();
 // #endif
     
     // Stop display task last

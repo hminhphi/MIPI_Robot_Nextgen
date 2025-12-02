@@ -1,5 +1,6 @@
 #include "app_context.h"
 #include "esp_log.h"
+#include "nvs_flash.h"
 #include <string.h>
 
 static const char *TAG = "AppContext";
@@ -10,6 +11,16 @@ app_context_t *app_context_get(void) { return &g_app_ctx; }
 
 esp_err_t app_context_init(void) {
     memset(&g_app_ctx, 0, sizeof(g_app_ctx));
+
+    // Initialize NVS - required for WiFi/BT PHY calibration data
+    esp_err_t ret = nvs_flash_init();
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_LOGW(TAG, "NVS partition truncated, erasing...");
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        ret = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(ret);
+    ESP_LOGI(TAG, "NVS initialized");
 
     g_app_ctx.event_group = xEventGroupCreate();
     if (!g_app_ctx.event_group) {

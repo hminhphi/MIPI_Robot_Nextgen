@@ -1,5 +1,6 @@
 #include "ble_server_task.h"
 #include "app_context.h"
+#include "app_config.h"
 #include "esp_log.h"
 #include <string.h>
 #include <math.h>
@@ -10,6 +11,9 @@
 #include "host/util/util.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
+
+// NimBLE store config - required for pairing/bonding
+void ble_store_config_init(void);
 
 static const char *TAG = "BLE_Server";
 
@@ -56,6 +60,9 @@ static app_context_t *s_app_ctx = NULL;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint8_t s_addr_type;
 
+static void ble_app_advertise(void);
+static void load_default_pid_values(void);
+
 // --- Helper Functions ---
 static int float_arr_to_om(struct os_mbuf *om, const float *arr, int count) {
     return os_mbuf_append(om, arr, count * sizeof(float));
@@ -73,7 +80,7 @@ static int u8_to_om(struct os_mbuf *om, uint8_t val) {
 static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
                                struct ble_gatt_access_ctxt *ctxt, void *arg) {
     uint16_t uuid = ble_uuid_u16(ctxt->chr->uuid);
-    int rc = 0;
+    ESP_LOGI(TAG, "GATT access: uuid=0x%04x op=%d", uuid, ctxt->op);
 
     // --- PID Characteristics ---
     if (uuid >= CHR_PID1_UUID && uuid <= CHR_PID4_UUID) {
@@ -250,26 +257,66 @@ static const struct ble_gatt_svc_def gatt_svr_svcs[] = {
  * @brief GAP event callback
  */
 static int ble_gap_event(struct ble_gap_event *event, void *arg) {
+  struct ble_gap_conn_desc desc;
+  
   switch (event->type) {
   case BLE_GAP_EVENT_CONNECT:
-    ESP_LOGI(TAG, "BLE connection %s; status=%d",
+    ESP_LOGI(TAG, "BLE connection %s; status=%d conn_handle=%d",
              event->connect.status == 0 ? "established" : "failed",
-             event->connect.status);
+             event->connect.status, event->connect.conn_handle);
     if (event->connect.status == 0) {
       s_conn_handle = event->connect.conn_handle;
+      
+      // Log connection parameters
+      struct ble_gap_conn_desc desc;
+      if (ble_gap_conn_find(event->connect.conn_handle, &desc) == 0) {
+        ESP_LOGI(TAG, "Connection params: itvl=%d latency=%d timeout=%d",
+                 desc.conn_itvl, desc.conn_latency, desc.supervision_timeout);
+        ESP_LOGI(TAG, "Peer addr: %02x:%02x:%02x:%02x:%02x:%02x type=%d",
+                 desc.peer_ota_addr.val[5], desc.peer_ota_addr.val[4],
+                 desc.peer_ota_addr.val[3], desc.peer_ota_addr.val[2],
+                 desc.peer_ota_addr.val[1], desc.peer_ota_addr.val[0],
+                 desc.peer_ota_addr.type);
+      }
+    } else {
+      // Advertising stops when the connection attempt fails; restart it
+      if (s_conn_handle == BLE_HS_CONN_HANDLE_NONE) {
+        ble_app_advertise();
+      }
     }
     break;
 
   case BLE_GAP_EVENT_DISCONNECT:
-    ESP_LOGI(TAG, "BLE disconnect; reason=%d", event->disconnect.reason);
+    ESP_LOGI(TAG, "BLE disconnect; reason=0x%04x (%d)", 
+             event->disconnect.reason, event->disconnect.reason);
+    // Decode common disconnect reasons
+    switch (event->disconnect.reason) {
+      case 0x0213: // 531
+        ESP_LOGW(TAG, "Disconnect reason: Remote User Terminated Connection");
+        break;
+      case 0x0216: // 534
+        ESP_LOGW(TAG, "Disconnect reason: Connection Terminated by Local Host");
+        break;
+      case 0x0208: // 520
+        ESP_LOGW(TAG, "Disconnect reason: Connection Timeout");
+        break;
+      case 0x023a: // 570
+        ESP_LOGW(TAG, "Disconnect reason: Pairing Not Supported");
+        break;
+      default:
+        ESP_LOGW(TAG, "Disconnect reason: Unknown (0x%04x)", event->disconnect.reason);
+        break;
+    }
     s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
-    // Restart advertising
-    ble_gap_adv_start(s_addr_type, NULL, BLE_HS_FOREVER,
-                      &(struct ble_gap_adv_params){0}, ble_gap_event, NULL);
+    // Restart advertising with the correct connectable parameters
+    ble_app_advertise();
     break;
 
   case BLE_GAP_EVENT_ADV_COMPLETE:
-    ESP_LOGI(TAG, "BLE advertise complete");
+    ESP_LOGI(TAG, "BLE advertise complete; reason=%d", event->adv_complete.reason);
+    if (s_conn_handle == BLE_HS_CONN_HANDLE_NONE) {
+      ble_app_advertise();
+    }
     break;
 
   case BLE_GAP_EVENT_MTU:
@@ -277,7 +324,83 @@ static int ble_gap_event(struct ble_gap_event *event, void *arg) {
              event->mtu.conn_handle, event->mtu.value);
     break;
 
+  case BLE_GAP_EVENT_CONN_UPDATE:
+    ESP_LOGI(TAG, "BLE connection update: status=%d conn_handle=%d",
+             event->conn_update.status, event->conn_update.conn_handle);
+    break;
+
+  case BLE_GAP_EVENT_CONN_UPDATE_REQ:
+    ESP_LOGI(TAG, "BLE connection update req: conn_handle=%d",
+             event->conn_update_req.conn_handle);
+    break;
+
+  case BLE_GAP_EVENT_ENC_CHANGE:
+    // Encryption change event - security negotiation completed
+    ESP_LOGI(TAG, "BLE encryption change: status=%d conn_handle=%d",
+             event->enc_change.status, event->enc_change.conn_handle);
+    if (event->enc_change.status == 0) {
+      ESP_LOGI(TAG, "Encryption enabled successfully");
+    } else {
+      ESP_LOGW(TAG, "Encryption failed with status=%d", event->enc_change.status);
+    }
+    break;
+
+  case BLE_GAP_EVENT_PASSKEY_ACTION:
+    // Handle passkey action for "Just Works" pairing
+    ESP_LOGI(TAG, "BLE passkey action: action=%d numcmp=%lu",
+             event->passkey.params.action, event->passkey.params.numcmp);
+    
+    if (event->passkey.params.action == BLE_SM_IOACT_NONE) {
+      // Just Works - no action needed
+      ESP_LOGI(TAG, "Just Works pairing - no user action needed");
+    } else if (event->passkey.params.action == BLE_SM_IOACT_NUMCMP) {
+      // Numeric comparison - auto-accept
+      ESP_LOGI(TAG, "Numeric comparison: %lu - auto accepting", event->passkey.params.numcmp);
+      struct ble_sm_io pkey = {0};
+      pkey.action = BLE_SM_IOACT_NUMCMP;
+      pkey.numcmp_accept = 1;  // Auto-accept
+      ble_sm_inject_io(event->passkey.conn_handle, &pkey);
+    } else if (event->passkey.params.action == BLE_SM_IOACT_DISP) {
+      // Display passkey - generate and display (use fixed 000000 for simplicity)
+      ESP_LOGI(TAG, "Display passkey mode");
+      struct ble_sm_io pkey = {0};
+      pkey.action = BLE_SM_IOACT_DISP;
+      pkey.passkey = 0;  // Use 000000
+      ble_sm_inject_io(event->passkey.conn_handle, &pkey);
+    } else if (event->passkey.params.action == BLE_SM_IOACT_INPUT) {
+      // Input passkey - use 000000
+      ESP_LOGI(TAG, "Input passkey mode - using 000000");
+      struct ble_sm_io pkey = {0};
+      pkey.action = BLE_SM_IOACT_INPUT;
+      pkey.passkey = 0;
+      ble_sm_inject_io(event->passkey.conn_handle, &pkey);
+    }
+    break;
+
+  case BLE_GAP_EVENT_REPEAT_PAIRING:
+    // Repeat pairing - delete old bond and allow new pairing
+    ESP_LOGI(TAG, "BLE repeat pairing requested");
+    // Delete old bond
+    ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc);
+    ble_store_util_delete_peer(&desc.peer_id_addr);
+    // Return 0 to allow repeat pairing
+    return BLE_GAP_REPEAT_PAIRING_RETRY;
+
+  case BLE_GAP_EVENT_SUBSCRIBE:
+    ESP_LOGI(TAG, "BLE subscribe: conn_handle=%d attr_handle=%d reason=%d",
+             event->subscribe.conn_handle, event->subscribe.attr_handle,
+             event->subscribe.reason);
+    ESP_LOGI(TAG, "  prev_notify=%d cur_notify=%d prev_indicate=%d cur_indicate=%d",
+             event->subscribe.prev_notify, event->subscribe.cur_notify,
+             event->subscribe.prev_indicate, event->subscribe.cur_indicate);
+    break;
+
+  case BLE_GAP_EVENT_NOTIFY_TX:
+    ESP_LOGD(TAG, "BLE notify tx: status=%d", event->notify_tx.status);
+    break;
+
   default:
+    ESP_LOGI(TAG, "BLE GAP event: type=%d", event->type);
     break;
   }
   return 0;
@@ -297,6 +420,13 @@ static void ble_app_advertise(void) {
   fields.name = (uint8_t *)device_name;
   fields.name_len = strlen(device_name);
   fields.name_is_complete = 1;
+
+  // Service UUIDs
+  fields.uuids16 = (ble_uuid16_t[]) {
+      BLE_UUID16_INIT(ROBOT_SVC_UUID)
+  };
+  fields.num_uuids16 = 1;
+  fields.uuids16_is_complete = 1;
 
   // Set advertising data
   int rc = ble_gap_adv_set_fields(&fields);
@@ -349,10 +479,40 @@ static void ble_host_task(void *param) {
   nimble_port_freertos_deinit();
 }
 
+static void gatt_svr_register_cb(struct ble_gatt_register_ctxt *ctxt, void *arg) {
+    char buf[BLE_UUID_STR_LEN];
+
+    switch (ctxt->op) {
+    case BLE_GATT_REGISTER_OP_SVC:
+        ESP_LOGI(TAG, "registered service %s with handle=%d",
+                    ble_uuid_to_str(ctxt->svc.svc_def->uuid, buf),
+                    ctxt->svc.handle);
+        break;
+
+    case BLE_GATT_REGISTER_OP_CHR:
+        ESP_LOGI(TAG, "registered characteristic %s with def_handle=%d val_handle=%d",
+                    ble_uuid_to_str(ctxt->chr.chr_def->uuid, buf),
+                    ctxt->chr.def_handle,
+                    ctxt->chr.val_handle);
+        break;
+
+    case BLE_GATT_REGISTER_OP_DSC:
+        ESP_LOGI(TAG, "registered descriptor %s with handle=%d",
+                    ble_uuid_to_str(ctxt->dsc.dsc_def->uuid, buf),
+                    ctxt->dsc.handle);
+        break;
+
+    default:
+        break;
+    }
+}
+
 void ble_server_task_start(app_context_t *ctx) {
   s_app_ctx = ctx;
 
   ESP_LOGI(TAG, "Initializing NimBLE stack");
+
+  load_default_pid_values();
 
   // Initialize NimBLE
   esp_err_t ret = nimble_port_init();
@@ -364,6 +524,20 @@ void ble_server_task_start(app_context_t *ctx) {
   // Initialize host configuration
   ble_hs_cfg.sync_cb = ble_app_on_sync;
   ble_hs_cfg.reset_cb = ble_app_on_reset;
+  ble_hs_cfg.gatts_register_cb = gatt_svr_register_cb;
+  ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
+  
+  // Security Manager configuration - "Just Works" pairing (no PIN required)
+  ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_NO_IO;  // No input/output capability = Just Works
+  ble_hs_cfg.sm_bonding = 0;                    // Disable bonding (no persistent pairing)
+  ble_hs_cfg.sm_mitm = 0;                       // No MITM protection required
+  ble_hs_cfg.sm_sc = 1;                         // Enable Secure Connections
+  ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC;
+  ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC;
+
+  // Initialize standard GAP and GATT services
+  ble_svc_gap_init();
+  ble_svc_gatt_init();
 
   // Initialize GATT services
   int rc = ble_gatts_count_cfg(gatt_svr_svcs);
@@ -378,16 +552,46 @@ void ble_server_task_start(app_context_t *ctx) {
     return;
   }
 
+  // Note: ble_gatts_start() is called automatically by the NimBLE host
+  // during ble_hs_start() - do NOT call it manually here
+
   // Set device name
   rc = ble_svc_gap_device_name_set("MIPIRobot");
   if (rc != 0) {
     ESP_LOGE(TAG, "Failed to set device name; rc=%d", rc);
   }
 
+  // Initialize NimBLE store config for bonding/pairing
+  ble_store_config_init();
+
   // Start NimBLE host task
   nimble_port_freertos_init(ble_host_task);
 
   ESP_LOGI(TAG, "BLE server initialized successfully");
+}
+
+static void load_default_pid_values(void) {
+  s_pid[0].kp = DEFAULT_KP;
+  s_pid[0].ki = DEFAULT_KI;
+  s_pid[0].kd = DEFAULT_KD;
+
+  s_pid[1].kp = DEFAULT_KP2;
+  s_pid[1].ki = DEFAULT_KI2;
+  s_pid[1].kd = DEFAULT_KD2;
+
+  s_pid[2].kp = DEFAULT_KP3;
+  s_pid[2].ki = DEFAULT_KI3;
+  s_pid[2].kd = DEFAULT_KD3;
+
+  s_pid[3].kp = DEFAULT_KP4;
+  s_pid[3].ki = DEFAULT_KI4;
+  s_pid[3].kd = DEFAULT_KD4;
+
+  ESP_LOGI(TAG, "Loaded default PID gains: PID1(%.3f, %.3f, %.4f) PID2(%.3f, %.4f, %.2f) PID3(%.3f, %.3f, %.2f) PID4(%.3f, %.3f, %.2f)",
+           s_pid[0].kp, s_pid[0].ki, s_pid[0].kd,
+           s_pid[1].kp, s_pid[1].ki, s_pid[1].kd,
+           s_pid[2].kp, s_pid[2].ki, s_pid[2].kd,
+           s_pid[3].kp, s_pid[3].ki, s_pid[3].kd);
 }
 
 void ble_server_task_stop(void) {
