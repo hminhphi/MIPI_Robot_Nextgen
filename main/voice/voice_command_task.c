@@ -193,7 +193,7 @@ app_message_t command_action(int voice_command_id) {
     break;
   case VOICE_COMMAND_DANCE:
     msg.type = APP_MSG_COMMAND;
-    msg.code = COMMAND_SERVO_DANCE;
+    msg.code = COMMAND_ROBOT_DANCE;
     break;
   case VOICE_COMMAND_STAND:
     msg.type = APP_MSG_COMMAND;
@@ -332,13 +332,13 @@ void detect_Task(void *arg) {
           case COMMAND_FORWARD:
           case COMMAND_BACKWARD:
           case COMMAND_AROUND:
+          case COMMAND_ROBOT_DANCE:
             xQueueSend(ctx->robot_queue, &msg, 0);
             break;
           case COMMAND_SET_SERVO:
           case COMMAND_SET_SERVO_PID:
           case COMMAND_SERVO_BALANCE_X_ENABLE:
           case COMMAND_SERVO_BALANCE_X_DISABLE:
-          case COMMAND_SERVO_DANCE:
             xQueueSend(ctx->servo_queue, &msg, 0);
             break;
           default:

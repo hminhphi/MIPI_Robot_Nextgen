@@ -60,6 +60,16 @@ static float target_right = 0;
 static float target_move_left = 0;
 static float target_move_right = 0;
 
+typedef struct {
+  bool active;
+  uint8_t phase;
+  float origin_left;
+  float origin_right;
+  float delta;
+} robot_dance_state_t;
+
+static robot_dance_state_t s_robot_dance_state = {};
+
 static int64_t move_time = 0;
 static float error_arr[50] = {0};
 static int64_t prev_time_us = esp_timer_get_time();
@@ -92,6 +102,74 @@ static void robot_set_running(bool enable, app_context_t *ctx) {
     target_move_left = target_left;
     target_move_right = target_right;
     ESP_LOGI(TAG, "Robot stopped");
+  }
+}
+
+static void robot_post_servo_dance_command(app_context_t *ctx, uint32_t code) {
+  if (!ctx || !ctx->servo_queue) {
+    return;
+  }
+  app_message_t msg = {};
+  msg.type = APP_MSG_COMMAND;
+  msg.code = code;
+  if (xQueueSend(ctx->servo_queue, &msg, 0) != pdTRUE) {
+    ESP_LOGW(TAG, "Failed to post servo dance command %lu",
+             (unsigned long)code);
+  }
+}
+
+static void robot_dance_begin(app_context_t *ctx) {
+  if (!ctx) {
+    return;
+  }
+  if (s_robot_dance_state.active) {
+    ESP_LOGW(TAG, "Robot dance already active");
+    return;
+  }
+  if (!robot_running) {
+    robot_set_running(true, ctx);
+  }
+
+  s_robot_dance_state.active = true;
+  s_robot_dance_state.phase = 1;
+  s_robot_dance_state.origin_left = target_move_left;
+  s_robot_dance_state.origin_right = target_move_right;
+  s_robot_dance_state.delta =
+      WHEEL_DISTANCE_M / WHEEL_RADIUS_M * 2.0f * 3.14159265f;
+  commanded_velocity = 0;
+  commanded_yaw_rate = 0;
+
+  robot_post_servo_dance_command(ctx, COMMAND_SERVO_DANCE);
+
+  target_move_left = s_robot_dance_state.origin_left - s_robot_dance_state.delta;
+  target_move_right =
+      s_robot_dance_state.origin_right - s_robot_dance_state.delta;
+
+  ESP_LOGI(TAG, "Robot dance: phase 1 start (delta=%.3f)",
+           s_robot_dance_state.delta);
+}
+
+static void robot_dance_step(app_context_t *ctx) {
+  if (!s_robot_dance_state.active) {
+    return;
+  }
+  const float DANCE_TARGET_EPS = 0.02f;
+  bool near_goal = fabsf(target_left - target_move_left) < DANCE_TARGET_EPS &&
+                   fabsf(target_right - target_move_right) < DANCE_TARGET_EPS;
+  if (!near_goal) {
+    return;
+  }
+
+  if (s_robot_dance_state.phase == 1) {
+    target_move_left = s_robot_dance_state.origin_left;
+    target_move_right = s_robot_dance_state.origin_right;
+    s_robot_dance_state.phase = 2;
+    ESP_LOGI(TAG, "Robot dance: phase 2 start (return)");
+  } else if (s_robot_dance_state.phase == 2) {
+    robot_post_servo_dance_command(ctx, COMMAND_SERVO_DANCE_STOP);
+    s_robot_dance_state.active = false;
+    s_robot_dance_state.phase = 0;
+    ESP_LOGI(TAG, "Robot dance: complete");
   }
 }
 
@@ -531,6 +609,9 @@ static void robot_task(void *param) {
               target_move_left = target_left -  WHEEL_DISTANCE_M / WHEEL_RADIUS_M * 2 * 3.14;
               target_move_right = target_right -  WHEEL_DISTANCE_M / WHEEL_RADIUS_M * 2 * 3.14;
               break;
+            case COMMAND_ROBOT_DANCE:
+              robot_dance_begin(ctx);
+              break;
             case COMMAND_ROBOT_START:
               robot_set_running(true, ctx);
               break;
@@ -562,6 +643,8 @@ static void robot_task(void *param) {
         }
       }
     }
+
+    robot_dance_step(ctx);
 
     // // 3. Publish state periodically (every 100ms)
     // static int pub_counter = 0;
