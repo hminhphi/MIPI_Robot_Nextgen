@@ -52,14 +52,49 @@ LowPassFilter lpf_error_pos{0.11f}; // Filter for position error used by pid_pos
 LowPassFilter lpf_error_dir{
     0.05f}; // Filter for direction error used by pid_dir
 
-static float max_velocity = 3.5f; // Default velocity rad/s
+static float commanded_velocity = 0;
+static float commanded_yaw_rate = 0;
+
 static float target_left = 0;
 static float target_right = 0;
 static float target_move_left = 0;
 static float target_move_right = 0;
+
 static int64_t move_time = 0;
 static float error_arr[50] = {0};
 static int64_t prev_time_us = esp_timer_get_time();
+
+static void robot_set_running(bool enable, app_context_t *ctx) {
+  if (robot_running == enable) {
+    return;
+  }
+
+  robot_running = enable;
+
+  if (ctx && ctx->event_group) {
+    if (robot_running) {
+      xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_ROBOT_RUNNING);
+    } else {
+      xEventGroupClearBits(ctx->event_group, APP_EVENT_BIT_ROBOT_RUNNING);
+    }
+  }
+
+  if (robot_running) {
+    target_left = as5600_left.getAngle();
+    target_right = as5600_right.getAngle();
+    target_move_left = target_left;
+    target_move_right = target_right;
+    ESP_LOGI(TAG, "Robot started - target_left: %.4f, target_right: %.4f",
+             target_left, target_right);
+  } else {
+    motorLeft.move(0);
+    motorRight.move(0);
+    target_move_left = target_left;
+    target_move_right = target_right;
+    ESP_LOGI(TAG, "Robot stopped");
+  }
+}
+
 
 // Function to update PID parameters based on command
 static void update_pid_parameters(app_command_type_t command, float *fargs) {
@@ -109,13 +144,6 @@ static void update_pid_parameters(app_command_type_t command, float *fargs) {
     if (!isnan(fargs[2])) {
       pid_dir.D = fargs[2];
       ESP_LOGI(TAG, "Updated pid_dir D: %.6f", fargs[2]);
-    }
-    break;
-
-  case COMMAND_SET_MAX_VELOCITY:
-    if (!isnan(fargs[0])) {
-      max_velocity = fargs[0];
-      ESP_LOGI(TAG, "Updated max_velocity: %.6f", fargs[0]);
     }
     break;
 
@@ -224,13 +252,22 @@ static void caculate_pid(app_context_t *ctx) {
   float dt = (now - prev_time_us) * 1e-6f;
   prev_time_us = now;
   if (dt <= 0) dt = 1e-3f;
+  
+  // Update target positions based on commanded velocities
+  target_move_left -= commanded_velocity * dt;
+  target_move_right += commanded_velocity * dt;
+
+  target_move_left -=
+      (commanded_yaw_rate * WHEEL_DISTANCE_M / (2 * WHEEL_RADIUS_M)) * dt;
+  target_move_right -=
+      (commanded_yaw_rate * WHEEL_DISTANCE_M / (2 * WHEEL_RADIUS_M)) * dt;
 
   if (fabsf(target_left - target_move_left) > 0.01f) {
     // compute the desired step (small smoothing factor)
     float step = (target_move_left - target_left) * 0.02f;
     // maximum allowed angle change this loop (rad) = max_velocity (rad/s) * dt (s)
-    float max_step = max_velocity * dt;
-    // limit step magnitude to ensure angle rate does not exceed max_velocity
+    float max_step = MAX_VELOCITY * dt;
+    // limit step magnitude to ensure angle rate does not exceed MAX_VELOCITY
     if (fabsf(step) > max_step) {
       step = copysignf(max_step, step);
     }
@@ -238,7 +275,7 @@ static void caculate_pid(app_context_t *ctx) {
   }
   if (fabsf(target_right - target_move_right) > 0.01f) {
     float step = (target_move_right - target_right) * 0.02f;
-    float max_step = max_velocity * dt;
+    float max_step = MAX_VELOCITY * dt;
     if (fabsf(step) > max_step) {
       step = copysignf(max_step, step);
     }
@@ -283,26 +320,7 @@ static void boot_button_task(void *param) {
 
     // Detect button press (falling edge - button goes from high to low)
     if (last_button_state == 1 && current_button_state == 0) {
-      // Toggle robot running state
-      robot_running = !robot_running;
-
-      if (ctx && ctx->event_group) {
-        if (robot_running) {
-          xEventGroupSetBits(ctx->event_group, APP_EVENT_BIT_ROBOT_RUNNING);
-        } else {
-          xEventGroupClearBits(ctx->event_group, APP_EVENT_BIT_ROBOT_RUNNING);
-        }
-      }
-
-      if (robot_running) {
-        // When starting, set targets to current angles
-        target_left = as5600_left.getAngle();
-        target_right = as5600_right.getAngle();
-        target_move_left = target_left;
-        target_move_right = target_right;
-        ESP_LOGI(TAG, "Robot started - target_left: %.4f, target_right: %.4f",
-                 target_left, target_right);
-      }
+      robot_set_running(!robot_running, ctx);
       // Debounce delay
       vTaskDelay(pdMS_TO_TICKS(200));
     }
@@ -488,17 +506,17 @@ static void robot_task(void *param) {
           } else {
             // Handle other movement commands
             switch (msg.code) {
-            case COMMAND_FORWARD:
+            case COMMAND_FORWARD: // set speed to max_velocity/2 for 1 second
               ESP_LOGI(TAG, "Moving forward");
               target_move_left = target_left - 3.14;
               target_move_right = target_right + 3.14;
               break;
-            case COMMAND_BACKWARD:
+            case COMMAND_BACKWARD: // set speed to -max_velocity/2 for 1 second
               ESP_LOGI(TAG, "Moving backward");
               target_move_left = target_left + 3.14;
               target_move_right = target_right - 3.14;
               break;
-            case COMMAND_LEFT:
+            case COMMAND_LEFT: 
               ESP_LOGI(TAG, "Moving left");
               target_move_left = target_left +  WHEEL_DISTANCE_M / WHEEL_RADIUS_M / 2 * 3.14;
               target_move_right = target_right +  WHEEL_DISTANCE_M / WHEEL_RADIUS_M / 2 * 3.14;
@@ -512,6 +530,22 @@ static void robot_task(void *param) {
               ESP_LOGI(TAG, "Moving right");
               target_move_left = target_left -  WHEEL_DISTANCE_M / WHEEL_RADIUS_M * 2 * 3.14;
               target_move_right = target_right -  WHEEL_DISTANCE_M / WHEEL_RADIUS_M * 2 * 3.14;
+              break;
+            case COMMAND_ROBOT_START:
+              robot_set_running(true, ctx);
+              break;
+            case COMMAND_ROBOT_STOP:
+              robot_set_running(false, ctx);
+              break;
+            case COMMAND_SET_VELOCITY: // from -1.0 to 1.0, scale to max_velocity, map to speed
+              if (!isnan(msg.fargs[0])) {
+                commanded_velocity = msg.fargs[0] * MAX_VELOCITY;
+              }
+              break;
+            case COMMAND_SET_YAW_SPEED: // from -1.0 to 1.0, scale to MAX_VELOCITY, map to speed
+              if (!isnan(msg.fargs[0])) {
+                commanded_yaw_rate = msg.fargs[0] * MAX_VELOCITY;
+              }
               break;
             default:
               ESP_LOGW(TAG, "Unknown command code: %lu",

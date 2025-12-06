@@ -46,19 +46,17 @@ static float s_last_pid_ms = 0.f;
 #define MAX_RANGE_SERVO_DEG 25
 #define MAX_DURATION_SERVO_MS 80
 #define SERVO_DANCE_SWEEPS 4
-#define SERVO_DANCE_HOLD_MS 600
+#define SERVO_DANCE_HOLD_MS 2000
 
 typedef struct {
   bool active;
-  bool direction_high;
-  int remaining_swings;
-  TickType_t last_toggle_tick;
+  float start_ms;
   bool prev_balance_state;
   float restore_target[2];
 } servo_dance_state_t;
 
 static servo_dance_state_t s_dance_state = {0};
-#define SERVO_DANCE_HOLD_TICKS pdMS_TO_TICKS(SERVO_DANCE_HOLD_MS)
+#define SERVO_DANCE_DURATION_MS (SERVO_DANCE_SWEEPS * SERVO_DANCE_HOLD_MS)
 
 typedef struct {
   bool active;
@@ -67,7 +65,7 @@ typedef struct {
 
 static servo_height_pause_t s_height_pause = {0};
 
-static void servo_dance_apply_targets(void);
+static void servo_dance_apply_sine(float now_ms);
 static void servo_dance_start(TickType_t now_tick, float now_ms);
 static void servo_dance_update(TickType_t now_tick, float now_ms);
 static void servo_dance_finish(float now_ms);
@@ -262,16 +260,16 @@ float servo_get_target_idx(int idx) {
   return v;
 }
 
-static void servo_dance_apply_targets(void) {
-  const float left_low = fminf(MIN_SERVO_0, MAX_SERVO_0);
-  const float left_high = fmaxf(MIN_SERVO_0, MAX_SERVO_0);
-  const float right_low = fminf(MIN_SERVO_1, MAX_SERVO_1);
-  const float right_high = fmaxf(MIN_SERVO_1, MAX_SERVO_1);
-
-  const float left_target = s_dance_state.direction_high ? left_low : left_high;
-  const float right_target = s_dance_state.direction_high ? right_low : right_high;
-  servo_set_target_idx(0, left_target);
-  servo_set_target_idx(1, right_target);
+static void servo_dance_apply_sine(float now_ms) {
+  float elapsed = now_ms - s_dance_state.start_ms;
+  float phase = (elapsed / SERVO_DANCE_HOLD_MS) * 2.0f * 3.14159265f; // full cycle per HOLD_MS
+  float sine_val = sinf(phase); // -1 to 1
+  ESP_LOGI(TAG, "Dance sine phase=%.2f rad, val=%.2f", phase, sine_val);
+  // Map sine to 30-70% height range, opposite for left/right
+  float height_left = 50.0f + sine_val * 30.0f;  // 30% to 70%
+  float height_right = 50.0f - sine_val * 30.0f; // 70% to 30% (opposite)
+  servo_set_target_idx(0, get_angle_by_height_idx(0, height_left));
+  servo_set_target_idx(1, get_angle_by_height_idx(1, height_right));
 }
 
 static void servo_dance_finish(float now_ms) {
@@ -288,34 +286,24 @@ static void servo_dance_finish(float now_ms) {
 
 static void servo_dance_start(TickType_t now_tick, float now_ms) {
   s_dance_state.active = true;
-  s_dance_state.direction_high = false;
-  s_dance_state.remaining_swings = SERVO_DANCE_SWEEPS * 2;
-  s_dance_state.last_toggle_tick = now_tick;
+  s_dance_state.start_ms = now_ms;
   s_dance_state.prev_balance_state = balance_x_enabled;
   s_dance_state.restore_target[0] = servo_get_target_idx(0);
   s_dance_state.restore_target[1] = servo_get_target_idx(1);
   servo_disable_balance(" (dance)");
-  ESP_LOGI(TAG, "Servo dance start (%d sweeps)", SERVO_DANCE_SWEEPS);
-  servo_dance_apply_targets();
 }
 
 static void servo_dance_update(TickType_t now_tick, float now_ms) {
   if (!s_dance_state.active)
     return;
 
-  TickType_t elapsed = now_tick - s_dance_state.last_toggle_tick;
-  if (elapsed < SERVO_DANCE_HOLD_TICKS)
-    return;
-
-  if (s_dance_state.remaining_swings == 0) {
+  float elapsed = now_ms - s_dance_state.start_ms;
+  if (elapsed >= SERVO_DANCE_DURATION_MS) {
     servo_dance_finish(now_ms);
     return;
   }
 
-  s_dance_state.last_toggle_tick = now_tick;
-  s_dance_state.direction_high = !s_dance_state.direction_high;
-  s_dance_state.remaining_swings--;
-  servo_dance_apply_targets();
+  servo_dance_apply_sine(now_ms);
 }
 
 static void update_servo_target(app_command_type_t command, float *fargs) {
@@ -463,7 +451,11 @@ static void servo_task(void *param) {
     for (int i = 0; i < 2; i++) {
       float target = servo_get_target_idx(i);
       float current = servo_get_current_idx(i);
-
+      if (s_dance_state.active || s_height_pause.active) {
+        // During dance or height pause, skip tweening
+        servo_set_angle_idx(i, target);
+        continue;
+      }
       if (fabsf(target - last_target[i]) > TARGET_EPS_DEG) {
         last_target[i] = target;
         start_angle[i] = current;

@@ -62,6 +62,10 @@ static uint8_t s_addr_type;
 
 static void ble_app_advertise(void);
 static void load_default_pid_values(void);
+static bool ble_send_robot_command(app_command_type_t code, float f0, float f1, float f2);
+static bool ble_send_servo_command(app_command_type_t code, float f0, float f1, float f2);
+static void ble_publish_pid_update(int idx);
+static void ble_handle_leg_height(int leg_idx, float normalized_value);
 
 // --- Helper Functions ---
 static int float_arr_to_om(struct os_mbuf *om, const float *arr, int count) {
@@ -74,6 +78,99 @@ static int float_to_om(struct os_mbuf *om, float val) {
 
 static int u8_to_om(struct os_mbuf *om, uint8_t val) {
     return os_mbuf_append(om, &val, sizeof(uint8_t));
+}
+
+static bool ble_queue_command(QueueHandle_t queue, app_command_type_t code,
+                float f0, float f1, float f2) {
+  if (!queue) {
+    ESP_LOGW(TAG, "BLE queue unavailable for command %d", code);
+    return false;
+  }
+
+  app_message_t msg = {
+    .type = APP_MSG_COMMAND,
+    .code = code,
+    .fargs = {f0, f1, f2, NAN},
+  };
+
+  if (xQueueSend(queue, &msg, 0) != pdTRUE) {
+    ESP_LOGW(TAG, "BLE command %d enqueue failed", code);
+    return false;
+  }
+  return true;
+}
+
+static bool ble_send_robot_command(app_command_type_t code, float f0, float f1, float f2) {
+  if (!s_app_ctx) {
+    ESP_LOGW(TAG, "BLE robot command ignored; app context not ready");
+    return false;
+  }
+  return ble_queue_command(s_app_ctx->robot_queue, code, f0, f1, f2);
+}
+
+static bool ble_send_servo_command(app_command_type_t code, float f0, float f1, float f2) {
+  if (!s_app_ctx) {
+    ESP_LOGW(TAG, "BLE servo command ignored; app context not ready");
+    return false;
+  }
+  return ble_queue_command(s_app_ctx->servo_queue, code, f0, f1, f2);
+}
+
+static float clampf_range(float value, float min_v, float max_v) {
+  if (value < min_v) return min_v;
+  if (value > max_v) return max_v;
+  return value;
+}
+
+static float map_leg_to_percent(float normalized) {
+  return clampf_range(normalized, 0.0f, 1.0f) * 100.0f;
+}
+
+static float map_percent_to_servo_angle(int leg_idx, float percent) {
+  float min_val = (leg_idx == 0) ? MIN_SERVO_0 : MIN_SERVO_1;
+  float max_val = (leg_idx == 0) ? MAX_SERVO_0 : MAX_SERVO_1;
+  return min_val + (max_val - min_val) * (percent / 100.0f);
+}
+
+static void ble_handle_leg_height(int leg_idx, float normalized_value) {
+  float clamped_norm = clampf_range(normalized_value, 0.0f, 1.0f);
+  float percent = map_leg_to_percent(clamped_norm);
+  float angle = map_percent_to_servo_angle(leg_idx, percent);
+
+  float left_angle = NAN;
+  float right_angle = NAN;
+  if (leg_idx == 0) {
+    s_left_leg = clamped_norm;
+    left_angle = angle;
+  } else {
+    s_right_leg = clamped_norm;
+    right_angle = angle;
+  }
+
+  ESP_LOGI(TAG, "BLE leg %s height %.2f%% -> angle %.2f deg",
+       leg_idx == 0 ? "left" : "right", percent, angle);
+
+  // if (!ble_send_servo_command(COMMAND_SET_SERVO, left_angle, right_angle, NAN)) {
+  //   ESP_LOGW(TAG, "Failed to send leg %d height command", leg_idx);
+  // }
+}
+
+static void ble_publish_pid_update(int idx) {
+  static const app_command_type_t k_pid_cmds[4] = {
+    COMMAND_UPDATE_PID1,
+    COMMAND_UPDATE_PID2,
+    COMMAND_UPDATE_PID3,
+    COMMAND_UPDATE_PID4,
+  };
+
+  if (idx < 0 || idx >= 4) {
+    return;
+  }
+
+  const pid_param_t *pid = &s_pid[idx];
+  if (!ble_send_robot_command(k_pid_cmds[idx], pid->kp, pid->ki, pid->kd)) {
+    ESP_LOGW(TAG, "Failed to push PID%d update", idx + 1);
+  }
 }
 
 // --- GATT Access Callback ---
@@ -91,7 +188,7 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
             if (ctxt->om->om_len == sizeof(pid_param_t)) {
                 os_mbuf_copydata(ctxt->om, 0, sizeof(pid_param_t), &s_pid[idx]);
                 ESP_LOGI(TAG, "Write PID%d: P=%.2f I=%.2f D=%.2f", idx + 1, s_pid[idx].kp, s_pid[idx].ki, s_pid[idx].kd);
-                // TODO: Send updated PID to robot task
+            ble_publish_pid_update(idx);
                 return 0;
             }
             return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
@@ -103,9 +200,12 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
         if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_velocity);
         if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
             if (ctxt->om->om_len == sizeof(float)) {
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_velocity);
-                ESP_LOGI(TAG, "Write Velocity: %.2f", s_velocity);
-                // TODO: Send velocity command to robot task
+          float new_velocity;
+          os_mbuf_copydata(ctxt->om, 0, sizeof(float), &new_velocity);
+          float normalized = clampf_range(new_velocity, -1.0f, 1.0f);
+          s_velocity = normalized;
+          ESP_LOGI(TAG, "Write Velocity: req=%.2f clamped=%.2f", new_velocity, normalized);
+          ble_send_robot_command(COMMAND_SET_VELOCITY, normalized, NAN, NAN);
                 return 0;
             }
             return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
@@ -117,9 +217,12 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
         if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_yaw_angle);
         if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
             if (ctxt->om->om_len == sizeof(float)) {
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_yaw_angle);
-                ESP_LOGI(TAG, "Write Yaw: %.2f", s_yaw_angle);
-                // TODO: Send yaw command to robot task
+          float new_yaw;
+          os_mbuf_copydata(ctxt->om, 0, sizeof(float), &new_yaw);
+          float normalized = clampf_range(new_yaw, -1.0f, 1.0f);
+          s_yaw_angle = normalized;
+          ESP_LOGI(TAG, "Write Yaw Rate: req=%.2f clamped=%.2f", new_yaw, normalized);
+          ble_send_robot_command(COMMAND_SET_YAW_SPEED, normalized, NAN, NAN);
                 return 0;
             }
             return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
@@ -168,9 +271,9 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
         if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_left_leg);
         if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
             if (ctxt->om->om_len == sizeof(float)) {
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_left_leg);
-                ESP_LOGI(TAG, "Write Left Leg: %.2f", s_left_leg);
-                // TODO: Update left leg
+          float new_height;
+          os_mbuf_copydata(ctxt->om, 0, sizeof(float), &new_height);
+          ble_handle_leg_height(0, new_height);
                 return 0;
             }
             return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
@@ -182,9 +285,9 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
         if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) return float_to_om(ctxt->om, s_right_leg);
         if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
             if (ctxt->om->om_len == sizeof(float)) {
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_right_leg);
-                ESP_LOGI(TAG, "Write Right Leg: %.2f", s_right_leg);
-                // TODO: Update right leg
+          float new_height;
+          os_mbuf_copydata(ctxt->om, 0, sizeof(float), &new_height);
+          ble_handle_leg_height(1, new_height);
                 return 0;
             }
             return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
@@ -204,7 +307,20 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
                 uint8_t action;
                 os_mbuf_copydata(ctxt->om, 0, sizeof(uint8_t), &action);
                 ESP_LOGI(TAG, "Write Action: %d", action);
-                // TODO: Handle action (0:Stop, 1:Start, 2:Dance)
+                switch (action) {
+                  case 0:
+                    ble_send_robot_command(COMMAND_ROBOT_STOP, NAN, NAN, NAN);
+                    break;
+                  case 1:
+                    ble_send_robot_command(COMMAND_ROBOT_START, NAN, NAN, NAN);
+                    break;
+                  case 2:
+                    ble_send_servo_command(COMMAND_SERVO_DANCE, NAN, NAN, NAN);
+                    break;
+                  default:
+                    ESP_LOGW(TAG, "Unknown action code: %u", action);
+                    break;
+                }
                 return 0;
             }
             return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;

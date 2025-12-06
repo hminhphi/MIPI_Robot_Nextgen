@@ -55,3 +55,5 @@
 
 #define MAX_SERVO_1 70
 #define MIN_SERVO_1 95
+
+#define MAX_VELOCITY 5.0f // Maximum velocity in rad/s

@@ -203,7 +203,7 @@ app_message_t command_action(int voice_command_id) {
   case VOICE_COMMAND_SIT:
     msg.type = APP_MSG_COMMAND;
     msg.code = COMMAND_SET_SERVO;
-    msg.fargs[2] = 10;
+    msg.fargs[2] = 20;
     break;
   default:
     break;
