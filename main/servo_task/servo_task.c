@@ -243,13 +243,7 @@ static void servo_height_pause_monitor(float now_ms) {
   base_target[0] = target0;
   base_target[1] = target1;
   s_height_pause.active = false;
-  // Reset tween state for clean transition
-  for (int i = 0; i < 2; i++) {
-    s_last_target[i] = servo_get_current_idx(i);
-    s_start_angle[i] = servo_get_current_idx(i);
-    s_t0_ms[i] = now_ms;
-    s_duration_ms[i] = 300;
-  }
+
   if (s_height_pause.prev_balance_state && balance_enable_requested) {
     servo_try_enable_balance(now_ms);
   }
@@ -277,7 +271,7 @@ static void servo_dance_apply_sine(float now_ms) {
   float elapsed = now_ms - s_dance_state.start_ms;
   float phase = (elapsed / SERVO_DANCE_HOLD_MS) * 2.0f * 3.14159265f; // full cycle per HOLD_MS
   float sine_val = sinf(phase); // -1 to 1
-  ESP_LOGI(TAG, "Dance sine phase=%.2f rad, val=%.2f", phase, sine_val);
+  // ESP_LOGI(TAG, "Dance sine phase=%.2f rad, val=%.2f", phase, sine_val);
   // Map sine to 30-70% height range, opposite for left/right
   float height_left = 50.0f + sine_val * 20.0f;  // 30% to 70%
   float height_right = 50.0f - sine_val * 20.0f; // 70% to 30% (opposite)
@@ -295,12 +289,6 @@ static void servo_dance_finish(float now_ms) {
   base_target[1] = s_dance_state.restore_target[1];
   s_dance_state.active = false;
   // Reset tween state so tweening restarts cleanly
-  for (int i = 0; i < 2; i++) {
-    s_last_target[i] = servo_get_current_idx(i); // force target change detection
-    s_start_angle[i] = servo_get_current_idx(i);
-    s_t0_ms[i] = now_ms;
-    s_duration_ms[i] = 300;
-  }
   ESP_LOGI(TAG, "Servo dance complete");
   if (s_dance_state.prev_balance_state && balance_enable_requested) {
     servo_try_enable_balance(now_ms);
@@ -470,8 +458,8 @@ static void servo_task(void *param) {
     for (int i = 0; i < 2; i++) {
       float target = servo_get_target_idx(i);
       float current = servo_get_current_idx(i);
-      if (s_dance_state.active || s_height_pause.active) {
-        // During dance or height pause, skip tweening
+      if (s_dance_state.active) {
+        // During dance, skip tweening
         servo_set_angle_idx(i, target);
         continue;
       }
@@ -491,7 +479,7 @@ static void servo_task(void *param) {
                            : fminf(dt / s_duration_ms[i], 1.f);
       if (progress < 1.f) {
         float eased = ease_in_out_sine(progress);
-        float new_angle = s_start_angle[i] + (target - s_start_angle[i]) * eased;
+        float new_angle = s_start_angle[i] + (target - s_start_angle[i]) * progress;
         servo_set_angle_idx(i, new_angle);
       } else {
         if (fabsf(current - target) > TARGET_EPS_DEG) {

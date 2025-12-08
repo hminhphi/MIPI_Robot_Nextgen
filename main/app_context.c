@@ -28,7 +28,7 @@ esp_err_t app_context_init(void) {
     }
 
     g_app_ctx.monitor_queue = xQueueCreate(32, sizeof(app_message_t));
-    g_app_ctx.robot_queue = xQueueCreate(16, sizeof(app_message_t));
+    g_app_ctx.robot_queue = xQueueCreate(32, sizeof(app_message_t));
     g_app_ctx.servo_queue = xQueueCreate(16, sizeof(app_message_t));
     g_app_ctx.display_queue = xQueueCreate(16, sizeof(app_message_t));
     g_app_ctx.led_queue = xQueueCreate(8, sizeof(app_message_t));

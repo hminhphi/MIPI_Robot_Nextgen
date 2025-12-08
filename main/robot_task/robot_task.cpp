@@ -570,7 +570,7 @@ static void robot_task(void *param) {
     static int msg_counter = 0;
     if (++msg_counter >= 5) { // Check messages every 10ms (5 * 2ms)
       msg_counter = 0;
-      while (xQueueReceive(ctx->robot_queue, &msg, 0) == pdTRUE) {
+    while (xQueueReceive(ctx->robot_queue, &msg, 0) == pdTRUE) {
         switch (msg.type) {
         case APP_MSG_COMMAND:
           ESP_LOGI(TAG, "Received command code %lu", (unsigned long)msg.code);
