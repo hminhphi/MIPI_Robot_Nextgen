@@ -48,7 +48,7 @@ PIDController pid_dir{DEFAULT_KP3, DEFAULT_KI3, DEFAULT_KD3, 1000,
                       1}; // Even lower ramp for direction control
 
 // Optional filters (tune time constants as needed)
-LowPassFilter lpf_error_pos{0.11f}; // Filter for position error used by pid_pos
+LowPassFilter lpf_error_pos{0.15f}; // Filter for position error used by pid_pos
 LowPassFilter lpf_error_dir{
     0.05f}; // Filter for direction error used by pid_dir
 
@@ -578,8 +578,7 @@ static void robot_task(void *param) {
           if (msg.code == COMMAND_UPDATE_PID1 ||
               msg.code == COMMAND_UPDATE_PID2 ||
               msg.code == COMMAND_UPDATE_PID3 ||
-              msg.code == COMMAND_UPDATE_PID4 ||
-              msg.code == COMMAND_SET_MAX_VELOCITY) {
+              msg.code == COMMAND_UPDATE_PID4 ) {
             update_pid_parameters((app_command_type_t)msg.code, msg.fargs);
           } else {
             // Handle other movement commands

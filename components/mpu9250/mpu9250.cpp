@@ -453,43 +453,51 @@ void MPU9250::calculateAngles() {
         _angleAccY = atan2f(-_accelX, sqrtf(_accelZ*_accelZ + _accelY*_accelY)) * 180.0f / M_PI;
     }
 
-    // Calculate gyroscope angular velocities in degrees/s
-    float gyroXDeg = _gyroX * 180.0f / M_PI;
-    float gyroYDeg = _gyroY * 180.0f / M_PI;
-    float gyroZDeg = _gyroZ * 180.0f / M_PI;
+    // Compute Euler-rate to avoid yaw-to-roll/pitch coupling when tilted
+    float gx = _gyroX; // rad/s
+    float gy = _gyroY;
+    float gz = _gyroZ;
 
-    // Integrate gyroscope data
+    // Current attitude estimate in rad
+    float phi = _angleX * (M_PI / 180.0f);
+    float theta = _angleY * (M_PI / 180.0f);
+
+    float phi_dot = gx + gy * sinf(phi) * tanf(theta) + gz * cosf(phi) * tanf(theta);
+    float theta_dot = gy * cosf(phi) - gz * sinf(phi);
+
+    float gyroXDeg = phi_dot * 180.0f / M_PI;
+    float gyroYDeg = theta_dot * 180.0f / M_PI;
+    float gyroZDeg = gz * 180.0f / M_PI;
+
     _angleGyroX += gyroXDeg * _interval;
     _angleGyroY += gyroYDeg * _interval;
     _angleGyroZ += gyroZDeg * _interval;
 
-    // Adjust filter coefficients based on motion
-    float adaptiveAccCoef = 0.002f;
-    float adaptiveGyroCoef = 0.998f;
+    // Complementary filter coefficients
+    float adaptiveAccCoef = 0.002f; // slightly higher accel trust to damp drift
+    float adaptiveGyroCoef = 1.0f - adaptiveAccCoef;
 
-
-    // Apply adaptive complementary filter
+    // Roll/Pitch fusion
     if (accValid) {
         _angleX = adaptiveGyroCoef * (_angleX + gyroXDeg * _interval) + adaptiveAccCoef * _angleAccX;
         _angleY = adaptiveGyroCoef * (_angleY + gyroYDeg * _interval) + adaptiveAccCoef * _angleAccY;
     } else {
-        // If accelerometer is invalid, use pure gyroscope integration
         _angleX = _angleX + gyroXDeg * _interval;
         _angleY = _angleY + gyroYDeg * _interval;
     }
 
-    // Z-axis angle (yaw)
+    // Yaw: if mag available, gently correct; else pure gyro
     bool magValid = (_deviceType == 0x71) &&
                     (fabsf(_magX) + fabsf(_magY) + fabsf(_magZ) > 1e-3f);
     if (magValid) {
         float heading = atan2f(_magY, _magX) * 180.0f / M_PI;
-        if (heading < 0.0f) {
-            heading += 360.0f;
-        }
-        _angleZ = heading;
-        _angleGyroZ = heading;
+        if (heading < 0.0f) heading += 360.0f;
+        const float magCoef = 0.05f; // small correction toward mag
+        _angleZ = (1.0f - magCoef) * (_angleZ + gyroZDeg * _interval) + magCoef * heading;
+        _angleGyroZ = _angleZ;
     } else {
-        _angleZ = _angleGyroZ;
+        _angleZ = _angleZ + gyroZDeg * _interval;
+        _angleGyroZ = _angleZ;
     }
 
     // Apply angle wrapping to prevent overflow

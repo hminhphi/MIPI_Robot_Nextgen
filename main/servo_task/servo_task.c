@@ -1,6 +1,7 @@
 #include "servo_task.h"
 #include "app_config.h"
 #include "app_context.h"
+#include "esp_log.h"
 #include "freertos/portmacro.h"
 #include "freertos/projdefs.h"
 #include <freertos/event_groups.h>
@@ -17,16 +18,16 @@ static portMUX_TYPE s_servo_mux = portMUX_INITIALIZER_UNLOCKED;
 static const float TARGET_EPS_DEG =
     0.1f; // epsilon to detect meaningful target changes
 
-static float robot_height = 50.f;
+static float robot_height = 70.f;
 static float robot_angle = 0.f;
 static portMUX_TYPE s_servo_mux_out = portMUX_INITIALIZER_UNLOCKED;
 static app_context_t *s_servo_ctx = NULL;
 
 
 // PID gains for X-axis balancing (configurable via COMMAND_SET_SERVO_PID)
-static float kP = 2.5f;
-static float kI = 0.4f;
-static float kD = 0.5f;
+static float kP = 1.4f;
+static float kI = 0.01f;
+static float kD = 0.4f;
 
 static float P = 0.f;
 static float I = 0.f;
@@ -44,7 +45,8 @@ static float base_target[2] = {103.f, 85.f};
 static float s_last_pid_ms = 0.f;
 
 #define MAX_RANGE_SERVO_DEG 25
-#define MAX_DURATION_SERVO_MS 80
+#define MAX_SPEED_SERVO 0.2f // degrees per ms
+#define MAX_DURATION_SERVO_MS 400
 #define SERVO_DANCE_SWEEPS 8
 #define SERVO_DANCE_HOLD_MS 1200
 
@@ -66,10 +68,10 @@ typedef struct {
 static servo_height_pause_t s_height_pause = {0};
 
 // Tween state for smooth servo movement
-static float s_last_target[2] = {103, 85};
-static float s_t0_ms[2] = {0, 0};
-static float s_duration_ms[2] = {800, 800};
-static float s_start_angle[2] = {103, 85};
+// static float s_last_target[2] = {103, 85};
+// static float s_t0_ms[2] = {0, 0};
+// static float s_duration_ms[2] = {800, 800};
+// static float s_start_angle[2] = {103, 85};
 
 static void servo_dance_apply_sine(float now_ms);
 static void servo_dance_start(TickType_t now_tick, float now_ms);
@@ -269,14 +271,15 @@ float servo_get_target_idx(int idx) {
 
 static void servo_dance_apply_sine(float now_ms) {
   float elapsed = now_ms - s_dance_state.start_ms;
-  float phase = (elapsed / SERVO_DANCE_HOLD_MS) * 2.0f * 3.14159265f; // full cycle per HOLD_MS
+  float phase = (elapsed / SERVO_DANCE_HOLD_MS) * 2.0f * 3.14159265f;
   float sine_val = sinf(phase); // -1 to 1
   // ESP_LOGI(TAG, "Dance sine phase=%.2f rad, val=%.2f", phase, sine_val);
   // Map sine to 30-70% height range, opposite for left/right
-  float height_left = 50.0f + sine_val * 20.0f;  // 30% to 70%
-  float height_right = 50.0f - sine_val * 20.0f; // 70% to 30% (opposite)
+  float height_left = 70.0f + sine_val * 30.0f;  // 30% to 70%
+  float height_right = 70.0f - sine_val * 30.0f; // 70% to 30% (opposite)
   servo_set_target_idx(0, get_angle_by_height_idx(0, height_left));
   servo_set_target_idx(1, get_angle_by_height_idx(1, height_right));
+  ESP_LOGI(TAG, "sine_val=%.2f", sine_val);
 }
 
 static void servo_dance_finish(float now_ms) {
@@ -400,10 +403,10 @@ static void servo_task(void *param) {
   }
   servo_initialized = true;
   ESP_LOGI(TAG, "Set servo to default");
-  ret = servo_set_angle_idx(0, 103);
-  ret = servo_set_angle_idx(1, 85);
-  ret = servo_set_target_idx(0, 103);
-  ret = servo_set_target_idx(1, 85);
+  ret = servo_set_angle_idx(0, get_angle_by_height_idx(0, robot_height));
+  ret = servo_set_angle_idx(1, get_angle_by_height_idx(1, robot_height));
+  ret = servo_set_target_idx(0, get_angle_by_height_idx(0, robot_height));
+  ret = servo_set_target_idx(1, get_angle_by_height_idx(1, robot_height));
   base_target[0] = 103.f;
   base_target[1] = 85.f;
 
@@ -425,6 +428,10 @@ static void servo_task(void *param) {
       float imu_x = 0.f;
       if (xSemaphoreTake(ctx->state_lock, pdMS_TO_TICKS(1)) == pdTRUE) {
         imu_x = ctx->imu_angles[0];
+        if (fabsf(imu_x) < 5.0f) {
+          // Within deadzone, reset PID state
+          imu_x = 0.f;
+        }
         xSemaphoreGive(ctx->state_lock);
       }
 
@@ -458,34 +465,43 @@ static void servo_task(void *param) {
     for (int i = 0; i < 2; i++) {
       float target = servo_get_target_idx(i);
       float current = servo_get_current_idx(i);
-      if (s_dance_state.active) {
-        // During dance, skip tweening
-        servo_set_angle_idx(i, target);
-        continue;
+      // if (s_dance_state.active) {
+      //   // During dance, skip tweening
+      //   servo_set_angle_idx(i, target);
+      //   continue;
+      // }
+      // if (fabsf(target - s_last_target[i]) > TARGET_EPS_DEG) {
+      //   s_last_target[i] = target;
+      //   s_start_angle[i] = current;
+      //   s_t0_ms[i] = now_ms;
+      //   s_duration_ms[i] = fabsf(target - current) * 15.f; // 20 ms per degree
+      // }
+      //
+      // float dt = now_ms - s_t0_ms[i];
+      // if (dt < 0.f)
+      //   dt = 0.f;
+      // float progress = (dt <= 0.f || s_duration_ms[i] == 0)
+      //                      ? 0.f
+      //                      : fminf(dt / s_duration_ms[i], 1.f);
+      // if (progress < 1.f) {
+      //   float new_angle = s_start_angle[i] + (target - s_start_angle[i]) * progress;
+      //   // if (target > current) {
+      //   //   new_angle += fminf(target-current, MAX_SPEED_SERVO * dt);
+      //   // } else {
+      //   //   new_angle -= fminf(current-target, MAX_SPEED_SERVO * dt);
+      //   // }
+      //   servo_set_angle_idx(i, new_angle);
+      // } else {
+      //   if (fabsf(current - target) > TARGET_EPS_DEG) {
+      //     servo_set_angle_idx(i, target);
+      //   }
+      // }
+      // Simple linear tweening
+      float new_angle = current + fminf(target - current, MAX_SPEED_SERVO);
+      if (target < current) {
+        new_angle = current - fminf(current - target, MAX_SPEED_SERVO);
       }
-      if (fabsf(target - s_last_target[i]) > TARGET_EPS_DEG) {
-        s_last_target[i] = target;
-        s_start_angle[i] = current;
-        s_t0_ms[i] = now_ms;
-        s_duration_ms[i] = fabsf(target - current) / MAX_RANGE_SERVO_DEG *
-                             MAX_DURATION_SERVO_MS + 300;
-      }
-
-      float dt = now_ms - s_t0_ms[i];
-      if (dt < 0.f)
-        dt = 0.f;
-      float progress = (dt <= 0.f || s_duration_ms[i] == 0)
-                           ? 0.f
-                           : fminf(dt / s_duration_ms[i], 1.f);
-      if (progress < 1.f) {
-        float eased = ease_in_out_sine(progress);
-        float new_angle = s_start_angle[i] + (target - s_start_angle[i]) * progress;
-        servo_set_angle_idx(i, new_angle);
-      } else {
-        if (fabsf(current - target) > TARGET_EPS_DEG) {
-          servo_set_angle_idx(i, target);
-        }
-      }
+      servo_set_angle_idx(i, new_angle);
     }
     //
     static int msg_counter = 0;
