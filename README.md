@@ -22,7 +22,19 @@ MIPIRobot NextGen is a sophisticated self-balancing robot built on the ESP32-S3 
 - **OLED Display**: SSD1306 128x64 display for status information
 - **Custom PCB**: KiCad-designed hardware with ESP32-S3, motor drivers, and sensor interfaces
 
-## 📋 Table of Contents
+## � Media
+
+### Robot Image
+
+![MIPIRobot](/images/mipi_robot.jpg)
+
+### Balance Demonstration Video
+
+https://github.com/user-attachments/assets/balance.mp4
+
+Watch the robot in action performing self-balancing movements!
+
+## �📋 Table of Contents
 
 - [Hardware Requirements](#hardware-requirements)
 - [Software Requirements](#software-requirements)

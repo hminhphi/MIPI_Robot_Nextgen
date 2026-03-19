@@ -127,6 +127,12 @@ typedef struct {
     // IMU data cache (simplified)
     float imu_angles[3];
     float imu_rates[3];
+    // PID error values for monitoring
+    float error_left;
+    float error_right;
+    float error_balance;
+    float output_left;
+    float output_right;
     // Mutex for shared sensor/motor param update (optional future)
     SemaphoreHandle_t state_lock;
     // Mutex for I2C multiplexer channel coordination

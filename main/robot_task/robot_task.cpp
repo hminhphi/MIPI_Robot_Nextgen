@@ -370,8 +370,15 @@ static void caculate_pid(app_context_t *ctx) {
   float output_l = pid_stab_L(-error_balance + output_pos) - output_dir;
   float output_r = pid_stab_R(-error_balance + output_pos) + output_dir;
 
-  // ESP_LOGI(TAG, "output_pos: %.4f, output_dir: %.4f, output_l: %.4f,
-  // output_r: %.4f", output_pos, output_dir, output_l, output_r);
+  // Store errors in app_context for monitor task logging (avoid slowing robot task)
+  if (xSemaphoreTake(ctx->state_lock, 0) == pdTRUE) {
+    ctx->error_left = error_pos_left;
+    ctx->error_right = error_pos_right;
+    ctx->error_balance = error_balance;
+    ctx->output_left = output_l;
+    ctx->output_right = output_r;
+    xSemaphoreGive(ctx->state_lock);
+  }
 
   motorLeft.move(output_l);
   motorRight.move(output_r);

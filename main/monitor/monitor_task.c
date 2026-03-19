@@ -18,10 +18,17 @@ static void monitor_task(void *param) {
     xEventGroupWaitBits(ctx->event_group, APP_EVENT_BIT_ROBOT_READY, pdFALSE, pdTRUE, portMAX_DELAY);
     ESP_LOGI(TAG, "IMU ready, starting monitor display");
 
+    TickType_t last_pid_log = xTaskGetTickCount();
+    TickType_t last_sys_log = xTaskGetTickCount();
+    uint32_t cpu_start_idle = 0;
+    uint32_t cpu_start_time = 0;
+
     while (1) {
         // Read current IMU angles from shared context (thread-safe)
         float angles[3] = {0};
         float rates[3] = {0};
+        float errors[3] = {0};
+        float outputs[2] = {0};
 
         if (xSemaphoreTake(ctx->state_lock, pdMS_TO_TICKS(10)) == pdTRUE) {
             angles[0] = ctx->imu_angles[0]; // Roll
@@ -30,6 +37,11 @@ static void monitor_task(void *param) {
             rates[0] = ctx->imu_rates[0];   // Angular rate X
             rates[1] = ctx->imu_rates[1];   // Angular rate Y
             rates[2] = ctx->imu_rates[2];   // Angular rate Z
+            errors[0] = ctx->error_left;
+            errors[1] = ctx->error_right;
+            errors[2] = ctx->error_balance;
+            outputs[0] = ctx->output_left;
+            outputs[1] = ctx->output_right;
             xSemaphoreGive(ctx->state_lock);
 
             // Display IMU data
@@ -41,16 +53,44 @@ static void monitor_task(void *param) {
             ESP_LOGW(TAG, "Failed to acquire state lock");
         }
 
-        // Log memory usage
-        size_t free_heap = esp_get_free_heap_size();
-        size_t min_free_heap = esp_get_minimum_free_heap_size();
-        size_t total_heap = heap_caps_get_total_size(MALLOC_CAP_DEFAULT);
-        size_t used_heap = total_heap - free_heap;
-        
-        // ESP_LOGI(TAG, "Memory - Free: %u bytes (%.1f%%), Used: %u bytes (%.1f%%), Min Free Ever: %u bytes",
-        //          free_heap, (free_heap * 100.0f) / total_heap,
-        //          used_heap, (used_heap * 100.0f) / total_heap,
-        //          min_free_heap);
+        // Log PID errors every 50ms (non-blocking)
+        TickType_t now = xTaskGetTickCount();
+        if ((now - last_pid_log) >= pdMS_TO_TICKS(50)) {
+            last_pid_log = now;
+            ESP_LOGI(TAG, "[PIDLOG] error_left: %.6f, error_right: %.6f, error_balance: %.6f, output_l: %.4f, output_r: %.4f",
+                     errors[0], errors[1], errors[2], outputs[0], outputs[1]);
+        }
+
+        // Log system stats every 200ms
+        if ((now - last_sys_log) >= pdMS_TO_TICKS(200)) {
+            last_sys_log = now;
+            
+            // Memory usage
+            size_t free_heap = esp_get_free_heap_size();
+            size_t min_free_heap = esp_get_minimum_free_heap_size();
+            size_t total_heap = heap_caps_get_total_size(MALLOC_CAP_DEFAULT);
+            size_t used_heap = total_heap - free_heap;
+            float ram_used_pct = (used_heap * 100.0f) / total_heap;
+            float ram_free_pct = (free_heap * 100.0f) / total_heap;
+            
+            // CPU usage estimation (based on idle task run time)
+            uint32_t cpu_end_idle = xTaskGetIdleRunTimeCounter();
+            uint32_t cpu_end_time = xTaskGetTickCount();
+            uint32_t idle_delta = cpu_end_idle - cpu_start_idle;
+            uint32_t time_delta = cpu_end_time - cpu_start_time;
+            float cpu_usage_pct = 0.0f;
+            if (time_delta > 0) {
+                // CPU usage = 100 - (idle_time / total_time * 100)
+                cpu_usage_pct = 100.0f - ((idle_delta * 100.0f) / (time_delta * configTICK_RATE_HZ));
+                if (cpu_usage_pct < 0) cpu_usage_pct = 0;
+                if (cpu_usage_pct > 100) cpu_usage_pct = 100;
+            }
+            cpu_start_idle = cpu_end_idle;
+            cpu_start_time = cpu_end_time;
+            
+            ESP_LOGI(TAG, "[SYSMON] RAM_Used: %.1f%%, RAM_Free: %.1f%%, RAM_Total: %u KB, CPU_Usage: %.1f%%",
+                     ram_used_pct, ram_free_pct, total_heap / 1024, cpu_usage_pct);
+        }
 
         // Additional detailed memory information (every 10 cycles = ~5 seconds)
         static int mem_detail_counter = 0;
@@ -82,7 +122,7 @@ static void monitor_task(void *param) {
         }
 
         // Update display every 200ms
-        vTaskDelay(pdMS_TO_TICKS(500));
+        vTaskDelay(pdMS_TO_TICKS(200));
     }
 }
 
