@@ -1,0 +1,109 @@
+{
+ "masses_g": {
+  "base_link": 435.0899999999991,
+  "leg_lower_L": 9.89,
+  "leg_coupler_L": 32.93,
+  "leg_upper_L": 4.55,
+  "wheel_L": 45.39,
+  "leg_lower_R": 9.89,
+  "leg_coupler_R": 32.93,
+  "leg_upper_R": 4.55,
+  "wheel_R": 45.39
+ },
+ "printed_g": {
+  "Shell_Center": 63.03,
+  "SidePlate_L": 15.31,
+  "SidePlate_R": 16.16,
+  "Lid": 14.69,
+  "Deck": 6.9,
+  "Visor": 3.52,
+  "Rear_Inlay": 2.8,
+  "HipRing_L": 0.28,
+  "HipRing_R": 0.28,
+  "Switch_Cap": 0.12,
+  "Thigh": 9.89,
+  "Shin": 8.93,
+  "UpperLink": 4.55,
+  "WheelHub": 13.23,
+  "WheelTire": 13.16
+ },
+ "hardware_g": {
+  "Battery": 160.0,
+  "Servo": 42.5,
+  "PCB": 35.0,
+  "Display": 10.0,
+  "Speaker": 7.0,
+  "Fasteners": 15.0,
+  "Encoder": 2.0,
+  "MotorStator": 22.0,
+  "MotorRotor": 17.0,
+  "WheelSmall": 2.0
+ },
+ "facets": {
+  "Shell_Center": 34264,
+  "SidePlate_L": 10502,
+  "SidePlate_R": 17238,
+  "Lid": 4484,
+  "Visor": 3726,
+  "Rear_Inlay": 1624,
+  "Deck": 5634,
+  "HipRing_L": 504,
+  "HipRing_R": 504,
+  "Switch_Cap": 620,
+  "Battery": 3300,
+  "Servo_L": 3100,
+  "Servo_R": 3100,
+  "PCB": 92054,
+  "Display": 1336,
+  "Speaker": 12,
+  "collision": 42858,
+  "Thigh_L": 2982,
+  "Horn_L": 2804,
+  "Shin_L": 3072,
+  "UpperLink_L": 1760,
+  "WheelBLDC_L": 500,
+  "WheelHub_L": 756,
+  "WheelTire_L": 940,
+  "Thigh_R": 2982,
+  "Horn_R": 2804,
+  "Shin_R": 3072,
+  "UpperLink_R": 1760,
+  "WheelBLDC_R": 500,
+  "WheelHub_R": 756,
+  "WheelTire_R": 940
+ },
+ "mimic": {
+  "inner": -2.01281392,
+  "pin": 0.8947021199999996,
+  "inner_poly": [
+   0.0,
+   -2.2667742417665817,
+   1.3062362484362322,
+   -2.3719066017577735,
+   2.641620778594024,
+   -1.6754116329362423
+  ],
+  "pin_poly": [
+   0.0,
+   0.7167571795774204,
+   0.48909795897537517,
+   -0.5375526083845547,
+   0.42821259096509146,
+   -0.04033574623137714
+  ]
+ },
+ "range": {
+  "depth_mm": [
+   40.0,
+   120.0
+  ],
+  "hip_angle_rad": [
+   0.3043789515972213,
+   1.034306213133695
+  ],
+  "hip_joint_R": [
+   -0.054938048402778716,
+   0.6749892131336951
+  ]
+ }
+}

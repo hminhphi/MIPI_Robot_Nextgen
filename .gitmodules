@@ -1,3 +1,6 @@
-[submodule "android_controller_app"]
-	path = android_controller_app
-	url = git@github.com:babynghe2003/MIPI_Robot_Android.git
+[submodule "mobile_controller_app"]
+	path = mobile_controller_app
+	url = git@github.com:hminhphi/MIPI_Robot_Android.git
+[submodule "mipi_rl"]
+	path = mipi_rl
+	url = git@github.com:hminhphi/mipi_rl.git

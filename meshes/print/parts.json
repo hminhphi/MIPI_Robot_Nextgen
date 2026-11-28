@@ -1,0 +1,502 @@
+{
+ "filaments": [
+  {
+   "slot": 1,
+   "material": "PETG white",
+   "colour": "#E6E3DB",
+   "preset": "Anycubic PETG @Anycubic Kobra X 0.4 nozzle - Timory"
+  },
+  {
+   "slot": 2,
+   "material": "PETG orange",
+   "colour": "#FF5C14",
+   "preset": "Anycubic PETG @Anycubic Kobra X 0.4 nozzle - Timory"
+  },
+  {
+   "slot": 3,
+   "material": "PETG black",
+   "colour": "#141417",
+   "preset": "Anycubic PETG @Anycubic Kobra X 0.4 nozzle - Timory"
+  },
+  {
+   "slot": 4,
+   "material": "PETG grey",
+   "colour": "#4D5259",
+   "preset": "Anycubic PETG @Anycubic Kobra X 0.4 nozzle - Timory"
+  },
+  {
+   "slot": 5,
+   "material": "TPU black",
+   "colour": "#101010",
+   "preset": "Anycubic TPU 95A @Anycubic Kobra X 0.4 nozzle-Tinori"
+  }
+ ],
+ "plates": {
+  "1": "1 PETG white - body",
+  "2": "2 PETG white - legs, hubs",
+  "3": "3 PETG orange - lid, rings, cap",
+  "4": "4 PETG black - visor, inlay, upper links",
+  "5": "5 PETG grey - deck",
+  "6": "6 TPU - tyres"
+ },
+ "parts": [
+  {
+   "down": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "overhang_mm2": 1044.1,
+   "contact_mm2": 708.6,
+   "size_mm": [
+    94.1,
+    68.1,
+    88.0
+   ],
+   "part": "Shell_Center",
+   "filament": 1,
+   "plate": 1,
+   "support": true,
+   "file": "stl/1_white_Shell_Center.stl",
+   "colour": "#E6E3DB",
+   "material": "PETG white"
+  },
+  {
+   "down": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "overhang_mm2": 569.3,
+   "contact_mm2": 4248.2,
+   "size_mm": [
+    88.0,
+    62.2,
+    20.0
+   ],
+   "part": "SidePlate_L",
+   "filament": 1,
+   "plate": 1,
+   "support": true,
+   "file": "stl/1_white_SidePlate_L.stl",
+   "colour": "#E6E3DB",
+   "material": "PETG white"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 578.9,
+   "contact_mm2": 4202.3,
+   "size_mm": [
+    88.0,
+    62.2,
+    20.0
+   ],
+   "part": "SidePlate_R",
+   "filament": 1,
+   "plate": 1,
+   "support": true,
+   "file": "stl/1_white_SidePlate_R.stl",
+   "colour": "#E6E3DB",
+   "material": "PETG white"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 307.6,
+   "contact_mm2": 1322.9,
+   "size_mm": [
+    94.8,
+    30.0,
+    9.0
+   ],
+   "part": "Thigh_L",
+   "filament": 1,
+   "plate": 2,
+   "support": true,
+   "file": "stl/2_white_Thigh_L.stl",
+   "colour": "#E6E3DB",
+   "material": "PETG white"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 307.6,
+   "contact_mm2": 1322.9,
+   "size_mm": [
+    94.8,
+    30.0,
+    9.0
+   ],
+   "part": "Thigh_R",
+   "filament": 1,
+   "plate": 2,
+   "support": true,
+   "file": "stl/2_white_Thigh_R.stl",
+   "colour": "#E6E3DB",
+   "material": "PETG white"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 118.9,
+   "contact_mm2": 2140.7,
+   "size_mm": [
+    113.0,
+    34.5,
+    5.0
+   ],
+   "part": "Shin_L",
+   "filament": 1,
+   "plate": 2,
+   "support": true,
+   "file": "stl/2_white_Shin_L.stl",
+   "colour": "#E6E3DB",
+   "material": "PETG white"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 118.9,
+   "contact_mm2": 2140.7,
+   "size_mm": [
+    113.0,
+    34.5,
+    5.0
+   ],
+   "part": "Shin_R",
+   "filament": 1,
+   "plate": 2,
+   "support": true,
+   "file": "stl/2_white_Shin_R.stl",
+   "colour": "#E6E3DB",
+   "material": "PETG white"
+  },
+  {
+   "down": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "overhang_mm2": 0.0,
+   "contact_mm2": 1449.4,
+   "size_mm": [
+    55.0,
+    55.0,
+    15.0
+   ],
+   "part": "WheelHub_L",
+   "filament": 1,
+   "plate": 2,
+   "support": false,
+   "file": "stl/2_white_WheelHub_L.stl",
+   "colour": "#E6E3DB",
+   "material": "PETG white"
+  },
+  {
+   "down": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "overhang_mm2": 0.0,
+   "contact_mm2": 1449.4,
+   "size_mm": [
+    55.0,
+    55.0,
+    15.0
+   ],
+   "part": "WheelHub_R",
+   "filament": 1,
+   "plate": 2,
+   "support": false,
+   "file": "stl/2_white_WheelHub_R.stl",
+   "colour": "#E6E3DB",
+   "material": "PETG white"
+  },
+  {
+   "down": [
+    -1.0,
+    -0.0,
+    -0.0
+   ],
+   "overhang_mm2": 87.3,
+   "contact_mm2": 136.0,
+   "size_mm": [
+    73.8,
+    7.9,
+    67.8
+   ],
+   "part": "Lid",
+   "filament": 2,
+   "plate": 3,
+   "support": true,
+   "file": "stl/3_orange_Lid.stl",
+   "colour": "#FF5C14",
+   "material": "PETG orange"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 0.0,
+   "contact_mm2": 243.1,
+   "size_mm": [
+    37.4,
+    37.4,
+    1.0
+   ],
+   "part": "HipRing_L",
+   "filament": 2,
+   "plate": 3,
+   "support": false,
+   "file": "stl/3_orange_HipRing_L.stl",
+   "colour": "#FF5C14",
+   "material": "PETG orange"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 0.0,
+   "contact_mm2": 243.1,
+   "size_mm": [
+    37.4,
+    37.4,
+    1.0
+   ],
+   "part": "HipRing_R",
+   "filament": 2,
+   "plate": 3,
+   "support": false,
+   "file": "stl/3_orange_HipRing_R.stl",
+   "colour": "#FF5C14",
+   "material": "PETG orange"
+  },
+  {
+   "down": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "overhang_mm2": 11.2,
+   "contact_mm2": 34.6,
+   "size_mm": [
+    8.4,
+    5.6,
+    4.8
+   ],
+   "part": "Switch_Cap",
+   "filament": 2,
+   "plate": 3,
+   "support": false,
+   "file": "stl/3_orange_Switch_Cap.stl",
+   "colour": "#FF5C14",
+   "material": "PETG orange"
+  },
+  {
+   "down": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "overhang_mm2": 505.6,
+   "contact_mm2": 832.3,
+   "size_mm": [
+    67.8,
+    37.8,
+    3.9
+   ],
+   "part": "Visor",
+   "filament": 3,
+   "plate": 4,
+   "support": true,
+   "file": "stl/4_black_Visor.stl",
+   "colour": "#141417",
+   "material": "PETG black"
+  },
+  {
+   "down": [
+    -1.0,
+    -0.0,
+    -0.0
+   ],
+   "overhang_mm2": 171.5,
+   "contact_mm2": 684.0,
+   "size_mm": [
+    59.8,
+    17.8,
+    5.0
+   ],
+   "part": "Rear_Inlay",
+   "filament": 3,
+   "plate": 4,
+   "support": true,
+   "file": "stl/4_black_Rear_Inlay.stl",
+   "colour": "#141417",
+   "material": "PETG black"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 42.1,
+   "contact_mm2": 662.7,
+   "size_mm": [
+    84.7,
+    15.7,
+    11.1
+   ],
+   "part": "UpperLink_L",
+   "filament": 3,
+   "plate": 4,
+   "support": true,
+   "file": "stl/4_black_UpperLink_L.stl",
+   "colour": "#141417",
+   "material": "PETG black"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 42.1,
+   "contact_mm2": 662.7,
+   "size_mm": [
+    84.7,
+    15.7,
+    11.1
+   ],
+   "part": "UpperLink_R",
+   "filament": 3,
+   "plate": 4,
+   "support": true,
+   "file": "stl/4_black_UpperLink_R.stl",
+   "colour": "#141417",
+   "material": "PETG black"
+  },
+  {
+   "down": [
+    -0.0,
+    -0.0,
+    -1.0
+   ],
+   "overhang_mm2": 0.0,
+   "contact_mm2": 2972.4,
+   "size_mm": [
+    72.0,
+    60.0,
+    8.0
+   ],
+   "part": "Deck",
+   "filament": 4,
+   "plate": 5,
+   "support": false,
+   "file": "stl/5_grey_Deck.stl",
+   "colour": "#4D5259",
+   "material": "PETG grey"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 0.0,
+   "contact_mm2": 740.2,
+   "size_mm": [
+    64.9,
+    64.9,
+    15.0
+   ],
+   "part": "WheelTire_L",
+   "filament": 5,
+   "plate": 6,
+   "support": false,
+   "file": "stl/6_black_WheelTire_L.stl",
+   "colour": "#101010",
+   "material": "TPU black"
+  },
+  {
+   "down": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "overhang_mm2": 0.0,
+   "contact_mm2": 740.2,
+   "size_mm": [
+    64.9,
+    64.9,
+    15.0
+   ],
+   "part": "WheelTire_R",
+   "filament": 5,
+   "plate": 6,
+   "support": false,
+   "file": "stl/6_black_WheelTire_R.stl",
+   "colour": "#101010",
+   "material": "TPU black"
+  }
+ ],
+ "sliced": [
+  {
+   "plate": 1,
+   "title": "1 PETG white - body",
+   "grams": 116.2,
+   "time": "5h 38m 25s"
+  },
+  {
+   "plate": 2,
+   "title": "2 PETG white - legs, hubs",
+   "grams": 64.7,
+   "time": "2h 22m 36s"
+  },
+  {
+   "plate": 3,
+   "title": "3 PETG orange - lid, rings, cap",
+   "grams": 19.7,
+   "time": "1h 21m 26s"
+  },
+  {
+   "plate": 4,
+   "title": "4 PETG black - visor, inlay, upper links",
+   "grams": 15.9,
+   "time": "47m 2s"
+  },
+  {
+   "plate": 5,
+   "title": "5 PETG grey - deck",
+   "grams": 6.9,
+   "time": "21m 53s"
+  },
+  {
+   "plate": 6,
+   "title": "6 TPU - tyres",
+   "grams": 26.3,
+   "time": "45m 6s"
+  }
+ ]
+}

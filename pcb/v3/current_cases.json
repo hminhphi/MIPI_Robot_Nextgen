@@ -1,0 +1,11 @@
+{
+ "note": "MIPI v3 load case: servo buck (SY8205 module CN2) at its 5 A limit, 2.5 A per servo at 6 V; on the 12 V side the buck draws 6 V x 5 A / 12 V / 0.9 = 2.8 A, the logic buck 0.8 A (5 V, 1.7 A), each motor driver 1 A. 1 oz copper unless the board says otherwise.",
+ "cases": [
+  {"name": "SERVO_6V", "net": "+6V_SERVO", "ref": "CN2.4", "terminals": {"J6.2": -2.5, "J7.2": -2.5}},
+  {"name": "SERVO_GND", "net": "GND", "ref": "CN2.3", "terminals": {"J6.1": 2.5, "J7.3": 2.5}},
+  {"name": "RAIL_12V", "net": "+12V", "ref": "Q1.5", "terminals": {"CN2.2": -2.8, "CN1.2": -0.8, "U5.4 U5.11": -0.5, "U6.4 U6.11": -0.5}},
+  {"name": "VBAT", "net": "/VBAT", "ref": "J9.1", "terminals": {"Q1.1 Q1.2 Q1.3": -1.867}},
+  {"name": "BAT_GND", "net": "GND", "ref": "J9.2", "terminals": {"CN2.1": 2.8, "CN1.1": 0.8, "U5.29": 1.0, "U6.29": 1.0}},
+  {"name": "LOGIC_5V", "net": "+5V", "ref": "CN1.4", "terminals": {"U1.3": -0.6, "D1.1": -0.1, "J8.1": -0.2}}
+ ]
+}

@@ -1,0 +1,40 @@
+﻿Designator,Value,Footprint,Qty,Loai,Mat,Ghi chu
+"C1,C3",22uF,C_0805_2012Metric,2,SMD,Top,>=25V (duong 12V)
+"C2,C15",10uF,C_0805_2012Metric,2,SMD,Top,
+"C4,C6,C7,C8,C11,C12,C16",100nF,C_0805_2012Metric,7,SMD,Top,
+C5,1uF,C_0805_2012Metric,1,SMD,Top,
+"C9,C10",100nF,CP_Elec_6.3x7.7,2,SMD,Top,"Tu hoa SMD 6.3x7.7, >=25V"
+"C13,C14",470nF,C_0805_2012Metric,2,SMD,Top,
+CN1,Mini-360 buck 5V,CN3903,1,Module (han tay),Bottom,"Module Mini-360, chinh 5.0V TRUOC khi han; han tay"
+CN2,SY8205_6V_SERVO,Module_SY8205_30x20,1,Module (han tay),Bottom,"Module SY8205 (be con 30.5x20), chinh 6.0V TRUOC khi han; han ap sat mat DUOI qua 4 lo goc; dan Kapton duoi module"
+D1,WS2812B,LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm,1,SMD,Top,
+J1,USB_C_Receptacle_USB2.0_16P,USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal,1,SMD,Top,
+J2,Left AS5600,JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical,1,THT,Top,
+J3,Right AS5600,JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical,1,THT,Top,
+J4,I2C socket 1x4,PinSocket_1x04_P2.54mm_Horizontal,1,THT,Top,
+J6,Left Servo,PinHeader_1x03_P2.54mm_Horizontal,1,THT,Top,Header duc 3 chan nam ngang
+J7,Right Servo,PinHeader_1x03_P2.54mm_Horizontal,1,THT,Top,Header duc 3 chan nam ngang
+J8,UART,JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical,1,THT,Top,
+J9,Power,"TerminalBlock_Phoenix_PT-1,5-2-5.0-H_1x02_P5.00mm_Horizontal",1,THT,Top,
+J10,RIGHT BLDC,JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,THT,Top,
+J11,Left BLDC,JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,THT,Top,
+J12,LCD_SPI,PinSocket_1x08_P2.54mm_Horizontal,1,THT,Top,Header cai 8 chan cho TFT 1.77in (hoac han day)
+J13,Speaker,JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,1,THT,Top,
+Q1,AO4407A,SOIC-8_3.9x4.9mm_P1.27mm,1,SMD,Top,"P-MOSFET 30V, AO4407A hoac tuong duong"
+R1,10k,R_0805_2012Metric,1,SMD,Top,
+R2,100R,R_0805_2012Metric_Pad1.20x1.40mm_HandSolder,1,SMD,Top,
+"R3,R4",5.1K,R_0805_2012Metric,2,SMD,Top,
+"R5,R6,R7,R8,R9,R10,R11,R12,R13,R14,R15,R16,R17,R18,R19,R20,R22",10K,R_0805_2012Metric,17,SMD,Top,
+R21,100K,R_0805_2012Metric,1,SMD,Top,
+R23,634K,R_0805_2012Metric,1,SMD,Top,634k 1% (SD_MODE -> (L+R)/2)
+SW1,BOOT,SW_Push_ESP32,1,SMD,Top,
+SW2,EN,SW_Push_ESP32,1,SMD,Top,
+SW3,PWR,SW_Slide_SPDT_Angled_CK_OS102011MA1Q,1,THT,Top,"Gat SPDT OS102011MA1Q, co nap chup in 3D"
+U1,AMS1117-3.3,SOT-223-3_TabPin2,1,SMD,Top,
+U2,ESP32-S3-WROOM-1,ESP32-S3-WROOM-1,1,SMD,Top,"ESP32-S3-WROOM-1 ban R8 (N8R8 hoac N16R8, PSRAM octal: IO35-37 da dung)"
+U3,TCA9548APWR,TSSOP-24_4.4x7.8mm_P0.65mm,1,SMD,Top,
+U4,MPU6050,module_mpu6050,1,Module (han tay),Top,Module GY-521 (MPU6050); han tay
+U5,RIGHT DRV8313,SOP65P640X120-29N,1,SMD,Top,DRV8313PWPR HTSSOP-28 PowerPAD
+U6,LEFT DRV8313,SOP65P640X120-29N,1,SMD,Top,DRV8313PWPR HTSSOP-28 PowerPAD
+U7,INMP441 module,INMP441,1,Module (han tay),Top,Module INMP441 (mic I2S); han tay
+U8,MAX98357A,TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm_ThermalVias,1,SMD,Top,MAX98357AETE+ TQFN-16; pad giua co via tan nhiet
