@@ -82,3 +82,8 @@ sdkconfig.old.*
 # Compilation database
 compile_commands.json
 models/
+# KiCad / Blender local state and reports
+*.kicad_prl
+*.blend1
+pcb/v3/drc_*.json
+*_drc_violations.json
