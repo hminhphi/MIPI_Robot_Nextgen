@@ -23,6 +23,7 @@ import pcbnew
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "MIPI_Nextgen_v2.kicad_pcb")
+SRC_GIT = "f5c962b:pcb/MIPI_Nextgen_v2.kicad_pcb"     # the v2 board left the tree; a rebuild reads it from git
 DST = os.path.join(HERE, "MIPI_Nextgen_v3.kicad_pcb")
 SCH = os.path.join(HERE, "MIPI_Nextgen_v3.kicad_sch")
 LIB = r"C:\Program Files\KiCad\10.0\share\kicad\footprints"
@@ -267,7 +268,11 @@ def write_project_rules():
 def main():
     # the old zones, tracks and outline are dropped from the file text before loading (removing
     # zones through the Python API leaves this KiCad build's board object in a bad state)
-    text = open(SRC, encoding="utf-8").read()
+    if os.path.exists(SRC):
+        text = open(SRC, encoding="utf-8").read()
+    else:
+        import subprocess
+        text = subprocess.run(["git", "show", SRC_GIT], cwd=HERE, capture_output=True, check=True).stdout.decode("utf-8")
     for head, must in (("\n\t(zone", ""), ("\n\t(segment", ""), ("\n\t(via", ""), ("\n\t(arc", ""), ("\n\t(dimension", ""),
                        ("\n\t(gr_", '(layer "Edge.Cuts")'), ("\n\t(gr_", '(layer "F.Cu")'), ("\n\t(gr_", '(layer "B.Cu")'),
                        ("\n\t(gr_", '(layer "F.SilkS")'), ("\n\t(gr_", '(layer "B.SilkS")'), ("\n\t(group", "")):

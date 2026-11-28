@@ -87,3 +87,4 @@ models/
 *.blend1
 pcb/v3/drc_*.json
 *_drc_violations.json
+meshes/print/slicer/
