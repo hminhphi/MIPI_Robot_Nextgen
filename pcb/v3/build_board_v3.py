@@ -24,7 +24,7 @@ import pcbnew
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "MIPI_Nextgen_v2.kicad_pcb")
 SRC_GIT = "f5c962b:pcb/MIPI_Nextgen_v2.kicad_pcb"     # the v2 board left the tree; a rebuild reads it from git
-DST = os.path.join(HERE, "MIPI_Nextgen_v3.kicad_pcb")
+DST = os.environ.get("MIPI_PCB") or os.path.join(HERE, "MIPI_Nextgen_v3.kicad_pcb")     # MIPI_PCB: work on a staging copy
 SCH = os.path.join(HERE, "MIPI_Nextgen_v3.kicad_sch")
 LIB = r"C:\Program Files\KiCad\10.0\share\kicad\footprints"
 OX, OY = 150.0, 100.0
@@ -32,15 +32,16 @@ MM = pcbnew.FromMM
 mm = pcbnew.ToMM
 
 OUTLINE = [(-34, -18), (34, -18), (34, 31), (7.5, 31), (7.5, 39.5), (6.2, 39.5), (6.2, 44.0), (-6.2, 44.0),
-           (-6.2, 41.5), (-18.0, 41.5), (-18.0, 39.5), (-26, 39.5), (-26, 31), (-34, 31)]
+           (-6.2, 41.5), (-18.0, 41.5), (-18.0, 39.5), (-26, 39.5), (-26, 31), (-34, 31),
+           (-34, 8.0), (-27.61, 8.0), (-27.61, -10.9), (-34, -10.9)]       # the last four: notch under the ESP32 antenna (2S change)
 # corner radius at every OUTLINE vertex. The two front corners are concentric with the screws H1/H2; the
 # inner corners get the 0.5 mm a 1 mm router bit leaves anyway.
-FILLET = [3.4, 3.4, 3.0, 1.0, 0.8, 0.5, 1.0, 1.0, 0.5, 1.0, 0.5, 1.5, 1.0, 3.0]
+FILLET = [3.4, 3.4, 3.0, 1.0, 0.8, 0.5, 1.0, 1.0, 0.5, 1.0, 0.5, 1.5, 1.0, 3.0, 0.5, 0.5, 0.5, 0.5]
 PASSIVE_GAP = 0.5              # free space kept round every automatically placed passive (room for tracks)
 
 # ---- project rules (written into the .kicad_pro) -------------------------------------------------
 NETCLASSES = {
-    "Power": (0.4, 0.7, 0.4, ["+12V", "/VBAT", "+5V", "+6V_SERVO", "/SPK_P", "/SPK_N", "Net-(J10-Pin_1)", "Net-(J10-Pin_2)", "Net-(J10-Pin_3)",
+    "Power": (0.4, 0.7, 0.4, ["+12V", "/VBAT", "/VBAT_SW", "/VBUS", "/BST_SW", "/SRV_LX", "/CHG_LX", "/L5_SW", "/CHG_VSYS", "+5V", "+6V_SERVO", "/SPK_P", "/SPK_N", "Net-(J10-Pin_1)", "Net-(J10-Pin_2)", "Net-(J10-Pin_3)",
                               "Net-(J11-Pin_1)", "Net-(J11-Pin_2)", "Net-(J11-Pin_3)"]),      # 0.4: the DRV8313 pins are 0.65 pitch
     "Rail": (0.25, 0.5, 0.3, ["+3.3V", "GND"]),         # has to pass between the 0.65 mm driver pins (EN1-3 sit between IN1-3)
 }
@@ -49,14 +50,16 @@ NETCLASSES = {
 RULES = {"min_track_width": 0.15, "min_copper_edge_clearance": 0.25, "min_via_annular_width": 0.05, "min_clearance": 0.15,
          "min_hole_clearance": 0.2, "min_resolved_spokes": 1}
 SEVERITY = {"lib_footprint_mismatch": "ignore", "lib_footprint_issues": "ignore"}             # the v2 custom libraries are not on this PC
-ANTENNA_KEEPOUT = (-34.0, -27.3, -11.0, 8.2)          # bx0, bx1, by0, by1: no copper under the ESP32 antenna
+# bx0, bx1, by0, by1: no copper under the ESP32 antenna. 2026-12-09: the module sits 2.5 mm further out and the
+# board is cut away under the antenna (bx -34..-30.11), see place_power_2s_v3.py
+ANTENNA_KEEPOUT = (-36.5, -29.8, -11.0, 8.2)
 
 # ---- fixed placements: ref -> (bx, by, rotation) ---------------------------------------------
 # The wheel-motor wires enter the body through the side plates at robot X 28.75 (board by 28.75), level
 # with the PCB. So each motor header sits on its side edge at the rear, pins pointing to the rear: the
 # plug ends about 4 mm in front of the wire hole. The driver is right beside its header, outputs first.
 PLACE = {
-    "U2": (-21.2, -1.4, 90),      # ESP32-S3: antenna at the left edge
+    "U2": (-23.7, -1.4, 90),      # ESP32-S3: antenna sticks out over the left edge (moved 2.5 mm out on 2026-12-09)
     "J1": (0.0, 40.27, 0),        # USB-C, mouth at the tongue end
     "SW3": (-14.0, 39.35, 0),     # slide switch, lever through the rear wall
     # front edge, all lying down, plugs go in from the front: servo L, SPI display (8 pins), I2C display, servo R
@@ -83,16 +86,18 @@ PLACE = {
     "J8": (30.5, 1.9, 90),        # UART header on the right edge
     # speaker amplifier in the free rear-left corner: outputs face the jack, VDD caps in front of the IC
     "U8": (-14.0, 33.0, 180), "J13": (-20.5, 34.0, 180), "C16": (-12.0, 29.3, 0), "C15": (-12.0, 26.9, 0), "R23": (-12.0, 24.5, 0),
+    # battery sense divider (add_vbat_sense_v3.py, 2026-12-05): the only free spots near +12V and IO3
+    "R25": (-1.8, 10.0, 180), "R24": (1.4, 10.0, 180),
     "H1": (-30.6, -14.5, 0), "H2": (30.6, -14.5, 0), "H3": (30.6, 7.9, 0), "H4": (-19.0, 26.5, 0),      # every screw reachable with the lid off (not under a lid tab)
 }
 # modules soldered under the board (the deck posts leave 5 mm there): ref -> centre of the body (bx, by), rotation
 BOTTOM = {
     # SY8205 module (servo-header end snapped off, 30.5 x 20), set to 6 V for the two servos only; its back lies flat
     # against the board and its parts reach down through a window in the deck. IN end toward the 12 V switch.
-    "CN2": (-2.5, 7.5, 0),
-    "CN1": (20.0, -5.5, 90),      # Mini-360 module, 5 V for the logic
+    "CN2": (-5.6, 7.5, 0),       # 3.1 mm left of where it was: room for the MP1584EN module (2S change)
+    "CN1": (18.6, -3.0, 90),      # MP1584EN module (22.1 x 16.8), 5 V for the logic
 }
-BOTTOM_BODY = {"CN2": (30.5, 20.0), "CN1": (18.6, 12.7)}
+BOTTOM_BODY = {"CN2": (30.5, 20.0), "CN1": (22.1, 16.8)}
 # passives: placed automatically next to these pads (ref -> pads it should sit beside)
 NEAR = {
     "C1": ["U1.2"], "C2": ["U1.3"], 
@@ -111,7 +116,9 @@ RENET = {"U5.15": "/V3P3_R", "U6.15": "/V3P3_L",
          "J6.2": "+6V_SERVO", "J7.2": "+6V_SERVO",
          # speaker amplifier (separate I2S port from the microphone): BCLK, LRCLK, DIN
          "U2.23": "/SPK_BCLK", "U2.24": "/SPK_LRCLK", "U2.18": "/SPK_DIN",
-         "U2.32": "/LCD_SCK", "U2.33": "/LCD_MOSI", "U2.34": "/LCD_RST", "U2.35": "/LCD_DC", "U2.31": "/LCD_CS", "U2.38": "/LCD_BLK"}
+         "U2.32": "/LCD_SCK", "U2.33": "/LCD_MOSI", "U2.34": "/LCD_RST", "U2.35": "/LCD_DC", "U2.31": "/LCD_CS", "U2.38": "/LCD_BLK",
+         # battery sense: +12V (after the switch) / 122k * 22k -> IO3 = ADC1_CH2
+         "U2.15": "/VBAT_SENSE"}
 # locked joins from the two +3.3V bars to a +3.3V pad (the autorouter does not tie into locked tracks)
 JOINS = [("+3.3V", [(-11.85, 11.675), (-10.5, 11.81)]),
          ("+3.3V", [(11.85, 13.925), (11.0, 13.1), (8.89, 13.1), (8.89, 11.4)])]
@@ -135,7 +142,7 @@ NEW = {    # ref -> (lib, footprint, value, {pad: net})
     "C14": ("Capacitor_SMD", "C_0805_2012Metric", "470nF", {"1": "/V3P3_L", "2": "GND"}),
     "J12": ("Connector_PinSocket_2.54mm", "PinSocket_1x08_P2.54mm_Horizontal", "LCD_SPI",
             {"1": "GND", "2": "+3.3V", "3": "/LCD_SCK", "4": "/LCD_MOSI", "5": "/LCD_RST", "6": "/LCD_DC", "7": "/LCD_CS", "8": "/LCD_BLK"}),
-    "CN2": ("MIPI", "Module_SY8205_30x20", "SY8205_6V_SERVO", {"1": "GND", "2": "+12V", "3": "GND", "4": "+6V_SERVO"}),
+    "CN2": ("MIPI", "Module_SY8205_30x20", "SY8205_7V4_SERVO", {"1": "GND", "2": "/VBAT_SW", "3": "GND", "4": "+6V_SERVO"}),
     # MAX98357A pinout: datasheet Rev 7 p. 15 (1 DIN, 2 GAIN_SLOT, 3/11/15 GND, 4 SD_MODE, 7/8 VDD, 9 OUTP, 10 OUTN,
     # 14 LRCLK, 16 BCLK, 5/6/12/13 NC, EP to ground). GAIN_SLOT open = 9 dB.
     "U8": ("Package_DFN_QFN", "TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm_ThermalVias", "MAX98357A",
@@ -147,6 +154,9 @@ NEW = {    # ref -> (lib, footprint, value, {pad: net})
     # reached through the ESP32's bottom pad row)
     "R23": ("Resistor_SMD", "R_0805_2012Metric", "634K", {"1": "+3.3V", "2": "/SPK_SDMODE"}),
     "J13": ("Connector_JST", "JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical", "Speaker", {"1": "/SPK_P", "2": "/SPK_N"}),
+    # battery sense divider, 0603 (add_vbat_sense_v3.py): V(IO3) = V(+12V) * 22 / 122 (12.6 V -> 2.27 V); no filter cap
+    "R24": ("Resistor_SMD", "R_0603_1608Metric", "100K", {"1": "+12V", "2": "/VBAT_SENSE"}),
+    "R25": ("Resistor_SMD", "R_0603_1608Metric", "22K", {"1": "/VBAT_SENSE", "2": "GND"}),
 }
 HOLES = ["H1", "H2", "H3", "H4"]
 # module bodies that hover over the board: (ref, local box x0, x1, y0, y1) - nothing tall may sit under them

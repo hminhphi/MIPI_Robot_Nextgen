@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Module Placer</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1d2330;--mute:#6b7385;--line:#d5d9e2;--board:#e9efe6;--edge:#2e7d32;
+--bpart:#7a8699;--fpart:#c9ced8;--pin:#b8860b;--rem:#e0a100;--mod:#1565c0;--modfill:rgba(21,101,192,.14);--conn:#7b1fa2;--connfill:rgba(123,31,162,.16);--bad:#d32f2f;--badfill:rgba(211,47,47,.18);--ok:#2e7d32}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--conn:#ce93d8;--connfill:rgba(206,147,216,.18);--bg:#14171d;--panel:#1d222b;--ink:#e6e9ef;--mute:#9aa3b5;--line:#333a47;--board:#1f2a1f;--edge:#66bb6a;
+--bpart:#8c97ab;--fpart:#3a4150;--pin:#e0b13a;--rem:#ffb300;--mod:#64b5f6;--modfill:rgba(100,181,246,.16);--bad:#ef5350;--badfill:rgba(239,83,80,.22);--ok:#66bb6a}}
+:root[data-theme="dark"]{--conn:#ce93d8;--connfill:rgba(206,147,216,.18);--bg:#14171d;--panel:#1d222b;--ink:#e6e9ef;--mute:#9aa3b5;--line:#333a47;--board:#1f2a1f;--edge:#66bb6a;
+--bpart:#8c97ab;--fpart:#3a4150;--pin:#e0b13a;--rem:#ffb300;--mod:#64b5f6;--modfill:rgba(100,181,246,.16);--bad:#ef5350;--badfill:rgba(239,83,80,.22);--ok:#66bb6a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px;min-height:100vh}
+@media (max-width:820px){.wrap{grid-template-columns:1fr}}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;align-self:start}
+h1{font-size:16px;margin:0 0 4px}
+h2{font-size:13px;margin:14px 0 6px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+p.note{color:var(--mute);font-size:12.5px;margin:4px 0}
+label{display:flex;gap:8px;align-items:center;margin:4px 0;cursor:pointer}
+.mod{border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}
+.mod.sel{border-color:var(--mod);box-shadow:0 0 0 1px var(--mod) inset}
+.mod .row{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.mod b{font-size:13px}
+.st{font-size:12px;font-weight:600}
+.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}
+.coords{font:12px ui-monospace,Consolas,monospace;color:var(--mute)}
+button{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:3px 8px;cursor:pointer}
+button:hover{border-color:var(--mod)}
+input[type=number]{width:58px;font:inherit;font-size:12.5px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:2px 4px}
+main{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;min-width:0}
+svg{width:100%;height:auto;display:block;touch-action:none;user-select:none}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);padding:4px 6px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:4px}
+select{font:inherit;font-size:12px;max-width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:5px}
+textarea{width:100%;height:110px;font:11.5px ui-monospace,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside>
+  <h1>Sắp module nguồn – mặt dưới</h1>
+  <p class="note">Kéo module bằng chuột. Xoay 90°: nhấp đúp vào module, hoặc chọn rồi nhấn <b>R</b> / nút <b>↻ Xoay 90°</b>. Lưới 0,5 mm. Khung đỏ = đè linh kiện mặt dưới, chân xuyên lỗ của jack, module khác hoặc ra ngoài board. Via tản nhiệt của ESP32/driver không tính (module dán phẳng lên, có Kapton).</p>
+  <h2>Hiển thị</h2>
+  <label><input type="checkbox" id="mirror"> Nhìn từ mặt dưới (lật trái–phải)</label>
+  <label><input type="checkbox" id="showF" checked> Hiện linh kiện mặt trên (mờ)</label>
+  <h2>Bỏ khối nguồn rời</h2>
+  <label><input type="checkbox" id="rm5" checked> Bỏ MP1584 rời (5V) + AMS1117</label>
+  <label><input type="checkbox" id="rm12"> Bỏ TPS61088 (boost 12V)</label>
+  <h2>Module và jack</h2>
+  <p class="note">Jack (tím) nằm mặt trên: chỉ kiểm tra với linh kiện mặt trên. Jack xuyên lỗ (PH, XH) có chân lòi xuống mặt dưới, nên module mặt dưới cũng phải tránh chân này.</p>
+  <div id="mods"></div>
+  <h2>Vị trí (tọa độ KiCad, mm)</h2>
+  <textarea id="out" readonly></textarea>
+  <button id="reset" style="margin-top:6px">Đặt lại vị trí</button>
+</aside>
+<main>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--bpart)"></i>linh kiện mặt dưới</span>
+    <span><i class="sw" style="background:var(--pin)"></i>chân xuyên lỗ</span>
+    <span><i class="sw" style="background:var(--rem)"></i>khối nguồn sẽ bỏ</span>
+    <span><i class="sw" style="background:var(--fpart)"></i>linh kiện mặt trên</span>
+    <span><i class="sw" style="background:var(--modfill);border:1px solid var(--mod)"></i>module (mặt dưới)</span>
+    <span><i class="sw" style="background:var(--connfill);border:1px solid var(--conn)"></i>jack (mặt trên)</span>
+    <button id="rotbtn" title="Xoay module đang chọn 90° (phím R, hoặc nhấp đúp vào module)">↻ Xoay 90°</button> <span id="selname" class="coords"></span> <span id="cursor" class="coords"></span>
+  </div>
+  <svg id="v"></svg>
+</main>
+</div>
+<script>
+const DATA = __DATA__;
+const MOD_DEFS = [
+  {id:"CN2", name:"SY8205 – servo (CN2)", w:30.5, h:20, pads:[[-12.7,-7.5,3.2,3.2,"IN-"],[-12.7,7.5,3.2,3.2,"IN+"],[12.7,-7.5,3.2,3.2,"OUT-"],[12.7,7.5,3.2,3.2,"OUT+"]], fixedFrom:"CN2"},
+  {id:"MP1584", name:"MP1584EN 3V3 (22,5×17,2)", w:22.5, h:17.2, pads:[[-9.271,-5.334,2.4,4.6,"IN-"],[-9.271,5.334,2.4,4.6,"IN+"],[9.271,-5.334,2.4,4.6,"OUT-"],[9.271,5.334,2.4,4.6,"OUT+"]], x:17.5, y:-6, rot:0},
+  {id:"CN3903", name:"CN3903 3V3 (17×12,2)", w:17.5, h:12.2, pads:[[-7.5,4.25,2.0,2.54,"IN-"],[-7.5,-4.25,2.0,2.54,"IN+"],[7.5,4.25,2.0,2.54,"OUT-"],[7.5,-4.25,2.0,2.54,"OUT+"]], x:-3, y:28.5, rot:0, off:true},
+  {id:"FRC5A", name:"FlyingRC 5A BEC – servo (29×17,8 + tai pad 2 mm mỗi đầu, ước lượng)", w:33.7, h:17.8,
+   pads:[[13.925,-7.3,5.85,2.2,"OUT-"],[13.925,-4.0,5.85,2.2,"OUT+"],[-13.925,-7.3,5.85,2.2,"IN-"],[-13.925,-4.0,5.85,2.2,"IN+"]],
+   body:[-14.5,-8.9,14.5,8.9], notch:[-3.5,-8.9,7.2,-2.9], x:-2.5, y:7.5, rot:0, off:true},
+  {id:"BECPADS", name:"Pad câu dây khi BEC đặt ngoài board (4 lỗ 2.54)", w:10.5, h:3.6,
+   pads:[[-3.81,0,1.8,1.8,"IN+"],[-1.27,0,1.8,1.8,"IN-"],[1.27,0,1.8,1.8,"OUT-"],[3.81,0,1.8,1.8,"OUT+"]], x:-2.5, y:7.5, rot:0, off:true},
+  {id:"BOOST", name:"Boost 12V (kích thước tự nhập)", w:20, h:14, custom:true, x:-18, y:-9, rot:0, off:true},
+  {id:"JBEC", name:"Jack cắm BEC servo ngoài board (VBAT_SW, GND, +6V_SERVO)", side:"F", conn:"MR30", types:["MR30","XT30x2"], x:0, y:-8, rot:0, off:true},
+  {id:"J11", name:"Jack motor trái", side:"F", conn:"HDR3", fromRef:"J11", types:["HDR3","XH3"]},
+  {id:"J2",  name:"Jack encoder trái", side:"F", conn:"GH4", fromRef:"J2", types:["PH4","GH4","SH4"]},
+  {id:"J10", name:"Jack motor phải", side:"F", conn:"HDR3", fromRef:"J10", types:["HDR3","XH3"]},
+  {id:"J3",  name:"Jack encoder phải", side:"F", conn:"GH4", fromRef:"J3", types:["PH4","GH4","SH4"]},
+];
+// connector courtyards (along the pin row x across), THT pins, pitch
+const CONN = {MR30:{w:11.0,h:7.0,n:3,pitch:3.5,tht:true,label:"Amass MR30PW 3 chân, khóa, 15–20 A (kích thước ước lượng)"},
+              XT30x2:{w:12.0,h:5.5,n:2,pitch:5.0,tht:true,label:"XT30PW 2 chân (cần 2 cái: vào + ra)"},
+              HDR3:{w:8.65,h:3.6,n:3,pitch:2.54,tht:true,label:"Header 2.54 1x03 đứng (THT)"},
+              XH3:{w:11.0,h:6.8,n:3,pitch:2.5,tht:true,label:"JST XH 2.5 (THT, hiện tại)"},
+              PH4:{w:11.0,h:5.5,n:4,pitch:2.0,tht:true,label:"JST PH 2.0 (THT, hiện tại)"},
+              GH4:{w:9.5,h:6.6,n:4,pitch:1.25,tht:false,label:"JST GH 1.25 SMD đứng, có khóa (BM04B-GHS-TBT)"},
+              SH4:{w:7.8,h:5.2,n:4,pitch:1.0,tht:false,label:"JST SH 1.0 SMD đứng (BM04B-SRSS-TB)"}};
+const CONN_REFS = ["J2","J3","J10","J11"];
+// U2 bounding box carries the antenna keep-out drawing: use the real WROOM body (25.5 x 18, rot 90)
+const U2_BODY = [-33.95,-10.4,-8.45,7.6];
+const CLR = 0.25;        // clearance kept around a module, mm
+const SNAP = 0.5;
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("v");
+const outline = DATA.outline[0];
+let xs = outline.map(p=>p[0]), ys = outline.map(p=>p[1]);
+const VB = {x:Math.min(...xs)-4, y:Math.min(...ys)-4, w:Math.max(...xs)-Math.min(...xs)+8, h:Math.max(...ys)-Math.min(...ys)+8};
+svg.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+
+// state
+const cn2 = DATA.parts.find(p=>p.ref==="CN2");
+const mods = MOD_DEFS.map(d=>{
+  const m = Object.assign({}, d);
+  if (d.fixedFrom){ const b=cn2.box; m.x=(b[0]+b[2])/2; m.y=(b[1]+b[3])/2; m.rot=((b[2]-b[0])>(b[3]-b[1]))?0:90; m.off=false; }
+  if (d.conn && !d.fromRef){ setConn(m,d.conn); }
+  if (d.fromRef && d.conn){ const b=DATA.parts.find(p=>p.ref===d.fromRef).box; m.x=(b[0]+b[2])/2; m.y=(b[1]+b[3])/2; m.rot=0; m.off=false; setConn(m,d.conn); }
+  return m;
+});
+function setConn(m,k){ const c=CONN[k]; m.conn=k; m.w=c.w; m.h=c.h; }
+const DEFAULTS = JSON.stringify(mods.map(m=>({id:m.id,x:m.x,y:m.y,rot:m.rot,off:!!m.off,w:m.w,h:m.h,conn:m.conn})));
+try{ const s=JSON.parse(localStorage.getItem("mipi-module-placer-v7")||"null");
+  if(s) s.forEach(o=>{const m=mods.find(k=>k.id===o.id); if(m){ Object.assign(m,o); if(m.conn) setConn(m,m.conn);} }); }catch(e){}
+let sel = mods[1];
+
+function el(tag, attrs, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); (parent||svg).appendChild(e); return e; }
+function inPoly(x,y){ let c=false; for(let i=0,j=outline.length-1;i<outline.length;j=i++){ const [xi,yi]=outline[i],[xj,yj]=outline[j];
+  if(((yi>y)!==(yj>y)) && (x < (xj-xi)*(y-yi)/(yj-yi)+xi)) c=!c; } return c; }
+function rectOf(m){ const r=(m.rot%180)!==0; const w=r?m.h:m.w, h=r?m.w:m.h; return [m.x-w/2,m.y-h/2,m.x+w/2,m.y+h/2]; }
+function connPins(m){
+  const c=CONN[m.conn]; if(!c.tht) return [];
+  const r=(m.rot%180)!==0, out=[];
+  for(let i=0;i<c.n;i++){ const o=(i-(c.n-1)/2)*c.pitch; out.push(r?[m.x,m.y+o,0.85]:[m.x+o,m.y,0.85]); }
+  return out;
+}
+function xf(m,px,py0){ const py=-py0, a=m.rot*Math.PI/180, c=Math.round(Math.cos(a)), s=Math.round(Math.sin(a)); return [m.x+px*c-py*s, m.y+px*s+py*c]; }
+function padsOf(m){
+  if(m.conn) return [];
+  const pads = m.custom ? [[-(m.w/2-1.5),-(m.h/2-1.5),2,2,"IN-"],[-(m.w/2-1.5),(m.h/2-1.5),2,2,"IN+"],[(m.w/2-1.5),-(m.h/2-1.5),2,2,"OUT-"],[(m.w/2-1.5),(m.h/2-1.5),2,2,"OUT+"]] : m.pads;
+  const a=m.rot*Math.PI/180, c=Math.round(Math.cos(a)), s=Math.round(Math.sin(a));
+  return pads.map(([px,py0,w,h,l])=>{ const py=-py0;  /* module on B.Cu, seen from the top like KiCad: mirrored top-bottom (matches CN2) */ const sw=(m.rot%180)!==0; return [m.x+px*c-py*s, m.y+px*s+py*c, sw?h:w, sw?w:h, l]; });
+}
+function obstacles(){
+  const rm5=document.getElementById("rm5").checked, rm12=document.getElementById("rm12").checked;
+  const boxes=[], pins=[];
+  for(const p of DATA.parts){
+    if(p.ref==="CN2"||CONN_REFS.includes(p.ref)) continue;
+    if((p.grp==="5V"&&rm5)||(p.grp==="12V"&&rm12)) continue;
+    if(p.side==="B") boxes.push(p);
+    if(p.side==="F" && p.pins) p.pins.forEach(q=>{ if(q[2]>=1) pins.push([q[0],q[1],q[2]/2,p.ref]); });  // <1 mm = thermal vias of U2/U5/U6/U8: flat, the module lies on them with Kapton
+  }
+  for(const m of mods) if(m.conn && !m.off) connPins(m).forEach(q=>pins.push([q[0],q[1],q[2],m.id]));
+  const fboxes=[];
+  for(const p of DATA.parts){ if(p.side!=="F"||CONN_REFS.includes(p.ref)||p.ref.startsWith("MB")) continue;
+    fboxes.push(p.ref==="U2"?{ref:"U2",box:U2_BODY}:p); }
+  return {boxes,pins,fboxes};
+}
+function check(m, obs){
+  const [x0,y0,x1,y1]=rectOf(m), e=CLR, hits=[];
+  const pts=[]; for(let i=0;i<=4;i++){ pts.push([x0+(x1-x0)*i/4,y0],[x0+(x1-x0)*i/4,y1],[x0,y0+(y1-y0)*i/4],[x1,y0+(y1-y0)*i/4]); }
+  if(!pts.every(p=>inPoly(p[0],p[1]))) hits.push("ra ngoài board");
+  if(y1>39.5) hits.push("vào vùng board encoder");
+  if(m.side==="F"){
+    for(const b of obs.fboxes){ const [a,bb,c,d]=b.box; if(!(x1+e<=a||x0-e>=c||y1+e<=bb||y0-e>=d)) hits.push(b.ref); }
+    for(const o of mods){ if(o===m||o.off||o.side!=="F") continue; const [a,bb,c,d]=rectOf(o); if(!(x1+e<=a||x0-e>=c||y1+e<=bb||y0-e>=d)) hits.push(o.id); }
+    return [...new Set(hits)];
+  }
+  for(const b of obs.boxes){ const [a,bb,c,d]=b.box; if(!(x1+e<=a||x0-e>=c||y1+e<=bb||y0-e>=d)) hits.push(b.ref); }
+  for(const [px,py,r,ref] of obs.pins){ const cx=Math.max(x0,Math.min(px,x1)), cy=Math.max(y0,Math.min(py,y1));
+    if(Math.hypot(px-cx,py-cy) < r+e) hits.push(ref+" (chân)"); }
+  for(const o of mods){ if(o===m||o.off||o.side==="F") continue; const [a,bb,c,d]=rectOf(o); if(!(x1+e<=a||x0-e>=c||y1+e<=bb||y0-e>=d)) hits.push(o.name.split(" ")[0]); }
+  return [...new Set(hits)];
+}
+
+let gRoot;
+function draw(){
+  svg.innerHTML="";
+  const mir=document.getElementById("mirror").checked;
+  const cx=VB.x+VB.w/2;
+  gRoot = el("g", {transform: mir?`translate(${2*cx} 0) scale(-1 1)`:""});
+  el("polygon",{points:outline.map(p=>p.join(",")).join(" "),fill:"var(--board)",stroke:"var(--edge)","stroke-width":0.3},gRoot);
+  const rm5=document.getElementById("rm5").checked, rm12=document.getElementById("rm12").checked, showF=document.getElementById("showF").checked;
+  for(const p of DATA.parts){
+    if(p.side!=="F"||!showF||CONN_REFS.includes(p.ref)) continue;
+    const [a,b,c,d]=p.ref==="U2"?U2_BODY:p.box; el("rect",{x:a,y:b,width:c-a,height:d-b,fill:"var(--fpart)",opacity:.45},gRoot);
+  }
+  for(const p of DATA.parts){
+    if(p.side!=="B"||p.ref==="CN2") continue;
+    const gone=(p.grp==="5V"&&rm5)||(p.grp==="12V"&&rm12);
+    const [a,b,c,d]=p.box;
+    const r=el("rect",{x:a,y:b,width:c-a,height:d-b,fill:p.grp?"var(--rem)":"var(--bpart)",opacity:gone?.15:.75,stroke:gone?"var(--rem)":"none","stroke-width":.15,"stroke-dasharray":gone?"0.6 0.4":""},gRoot);
+    const t=el("title",{},r); t.textContent=p.ref+" "+p.val+(gone?" (bỏ)":"");
+  }
+  for(const p of DATA.parts){ if(p.side==="F"&&p.pins&&!CONN_REFS.includes(p.ref)) p.pins.forEach(q=>{ if(q[2]<1) return; const c=el("circle",{cx:q[0],cy:q[1],r:q[2]/2,fill:"var(--pin)",opacity:.85},gRoot); el("title",{},c).textContent=p.ref; }); }
+  const obs=obstacles();
+  for(const m of mods){
+    if(m.off) continue;
+    const hits=check(m,obs); m.hits=hits;
+    const [x0,y0,x1,y1]=rectOf(m);
+    const g=el("g",{class:"m",style:"cursor:move"},gRoot); g.dataset.id=m.id;
+    const okC=m.conn?"var(--conn)":"var(--mod)", okF=m.conn?"var(--connfill)":"var(--modfill)";
+    el("rect",{x:x0,y:y0,width:x1-x0,height:y1-y0,fill:hits.length?"var(--badfill)":okF,stroke:hits.length?"var(--bad)":okC,"stroke-width":m===sel?.45:.25,rx:.4},g);
+    if(m.conn){
+      connPins(m).forEach(q=>el("circle",{cx:q[0],cy:q[1],r:q[2],fill:"var(--pin)"},g));
+      if(!CONN[m.conn].tht){ const rr=(m.rot%180)!==0, c=CONN[m.conn]; for(let i=0;i<c.n;i++){ const o=(i-(c.n-1)/2)*c.pitch; const px=rr?m.x:m.x+o, py=rr?m.y+o:m.y;
+        el("rect",{x:px-(rr?0.9:c.pitch*0.3),y:py-(rr?c.pitch*0.3:0.9),width:rr?1.8:c.pitch*0.6,height:rr?c.pitch*0.6:1.8,fill:"var(--conn)",opacity:.7},g);} }
+      const tl=el("text",{x:m.x,y:y0-0.6,"font-size":1.6,"text-anchor":"middle",fill:hits.length?"var(--bad)":"var(--conn)","font-weight":600,transform:mir?`translate(${2*m.x} 0) scale(-1 1)`:""},g);
+      tl.textContent=m.id; continue;
+    }
+    if(m.body){ const [a,b,cc,dd]=m.body; const pts=[[a,b],[cc,b],[cc,dd],[a,dd]].map(q=>xf(m,q[0],q[1]).join(",")).join(" ");
+      el("polygon",{points:pts,fill:"none",stroke:hits.length?"var(--bad)":"var(--mod)","stroke-width":.2},g); }
+    if(m.notch){ const [a,b,c,d]=m.notch; const pts=[[a,b],[c,b],[c,d],[a,d]].map(q=>xf(m,q[0],q[1]).join(",")).join(" ");
+      el("polygon",{points:pts,fill:"var(--board)",stroke:hits.length?"var(--bad)":"var(--mod)","stroke-width":.15,"stroke-dasharray":"0.5 0.4"},g); }
+    for(const [px,py,w,h,l] of padsOf(m)){
+      el("rect",{x:px-w/2,y:py-h/2,width:w,height:h,fill:"none",stroke:hits.length?"var(--bad)":"var(--mod)","stroke-width":.2},g);
+    }
+    const tx=el("text",{x:m.x,y:m.y,"font-size":2,"text-anchor":"middle","dominant-baseline":"middle",fill:hits.length?"var(--bad)":"var(--mod)","font-weight":600,
+      transform:mir?`translate(${2*m.x} 0) scale(-1 1)`:""},g);
+    tx.textContent=m.id;
+    const io=el("text",{x:m.x,y:m.y+2.6,"font-size":1.3,"text-anchor":"middle",fill:"var(--mute)",transform:mir?`translate(${2*m.x} 0) scale(-1 1)`:""},g);
+    const pp=padsOf(m); const inside=pp.filter(p=>p[4].startsWith("IN"));
+    const ix=(inside[0][0]+inside[1][0])/2, iy=(inside[0][1]+inside[1][1])/2;
+    io.textContent = "IN " + (Math.abs(ix-m.x)>Math.abs(iy-m.y) ? (ix<m.x?"←":"→") : (iy<m.y?"↑":"↓"));
+  }
+  panel();
+}
+function panel(){
+  document.getElementById("selname").textContent = "đang chọn: " + sel.id;
+  const box=document.getElementById("mods"); box.innerHTML="";
+  for(const m of mods){
+    const d=document.createElement("div"); d.className="mod"+(m===sel?" sel":"");
+    const st = m.off ? '<span class="st">đang ẩn</span>' : (m.hits&&m.hits.length ? `<span class="st bad">vướng: ${m.hits.join(", ")}</span>` : '<span class="st ok">vừa chỗ</span>');
+    d.innerHTML = `<div class="row"><label style="margin:0"><input type="checkbox" ${m.off?"":"checked"} data-k="on"> <b>${m.name}</b></label><button data-k="rot" title="Xoay 90°">↻</button></div>
+      ${m.types?`<div class="row" style="justify-content:flex-start;margin-top:4px"><select data-k="type">${m.types.map(k=>`<option value="${k}" ${k===m.conn?"selected":""}>${CONN[k].label}</option>`).join("")}</select></div>`:(m.conn?`<div class="coords">${CONN[m.conn].label}</div>`:"")}
+      ${m.custom?`<div class="row" style="justify-content:flex-start;margin-top:4px">W <input type="number" step="0.1" value="${m.w}" data-k="w"> H <input type="number" step="0.1" value="${m.h}" data-k="h"> mm</div>`:""}
+      <div class="coords">bx ${m.x.toFixed(1)} · by ${m.y.toFixed(1)} · xoay ${m.rot}° · ${m.w}×${m.h} mm</div><div>${st}</div>`;
+    d.addEventListener("click",ev=>{ const k=ev.target.dataset.k;
+      if(k==="on"){ m.off=!ev.target.checked; }
+      else if(k==="rot"){ m.rot=(m.rot+90)%360; }
+      else if(k==="w"||k==="h"){ return; }
+      sel=m; save(); draw(); });
+    const s=d.querySelector("select"); if(s) s.addEventListener("change",()=>{ setConn(m,s.value); sel=m; save(); draw(); });
+    s && s.addEventListener("click",ev=>ev.stopPropagation());
+    d.querySelectorAll("input[type=number]").forEach(inp=>inp.addEventListener("change",()=>{ const v=parseFloat(inp.value); if(v>2&&v<60){ m[inp.dataset.k]=v; save(); draw(); } }));
+    box.appendChild(d);
+  }
+  document.getElementById("out").value = mods.filter(m=>!m.off).map(m=>`${m.id}: KiCad (${(m.x+150).toFixed(2)}, ${(m.y+100).toFixed(2)}) xoay ${m.rot}°, bx ${m.x.toFixed(2)} by ${m.y.toFixed(2)}, ${m.w}x${m.h}${m.conn?" "+m.conn:""}${m.hits&&m.hits.length?"  VƯỚNG: "+m.hits.join(", "):""}`).join("\n");
+}
+function save(){ try{ localStorage.setItem("mipi-module-placer-v7", JSON.stringify(mods.map(m=>({id:m.id,x:m.x,y:m.y,rot:m.rot,off:!!m.off,w:m.w,h:m.h,conn:m.conn})))); }catch(e){} }
+
+function toBoard(ev){ const pt=svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY; const p=pt.matrixTransform(gRoot.getScreenCTM().inverse()); return [p.x,p.y]; }
+let drag=null, lastTap={};
+svg.addEventListener("pointerdown",ev=>{ const g=ev.target.closest("g.m"); if(!g) return; const m=mods.find(k=>k.id===g.dataset.id); sel=m;
+  const now=Date.now(); if(lastTap.m===m && now-lastTap.t<400){ lastTap={}; rot(); return; } lastTap={m,t:now};
+  const [x,y]=toBoard(ev); drag={m,dx:m.x-x,dy:m.y-y}; svg.setPointerCapture(ev.pointerId); draw(); });
+svg.addEventListener("pointermove",ev=>{ if(!gRoot) return; const [x,y]=toBoard(ev);
+  document.getElementById("cursor").textContent=`con trỏ: bx ${x.toFixed(1)} by ${y.toFixed(1)}`;
+  if(!drag) return; drag.m.x=Math.round((x+drag.dx)/SNAP)*SNAP; drag.m.y=Math.round((y+drag.dy)/SNAP)*SNAP; draw(); });
+svg.addEventListener("pointerup",()=>{ if(drag){ drag=null; save(); } });
+document.addEventListener("keydown",ev=>{ if(ev.target.type==="number") return;
+  if(ev.key==="r"||ev.key==="R"){ sel.rot=(sel.rot+90)%360; save(); draw(); }
+  const step=ev.shiftKey?2:0.5, mv={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[ev.key];
+  if(mv){ ev.preventDefault(); const mir=document.getElementById("mirror").checked; sel.x+=mir?-mv[0]:mv[0]; sel.y+=mv[1]; save(); draw(); } });
+function rot(){ sel.rot=(sel.rot+90)%360; save(); draw(); }
+document.getElementById("rotbtn").addEventListener("click",rot);
+["mirror","showF","rm5","rm12"].forEach(id=>document.getElementById(id).addEventListener("change",draw));
+document.getElementById("reset").addEventListener("click",()=>{ JSON.parse(DEFAULTS).forEach(o=>Object.assign(mods.find(k=>k.id===o.id),o)); save(); draw(); });
+draw();
+</script>
+</body>
+</html>

@@ -346,6 +346,34 @@
       },
       {
         "netclass": "Power",
+        "pattern": "/VBAT_SW"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/VBUS"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/BST_SW"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/SRV_LX"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/CHG_LX"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/L5_SW"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "/CHG_VSYS"
+      },
+      {
+        "netclass": "Power",
         "pattern": "+5V"
       },
       {

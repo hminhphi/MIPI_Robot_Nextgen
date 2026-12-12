@@ -19,8 +19,8 @@ REPORT = os.path.join(bb.HERE, "drc_report.json")
 MIN_W = 0.15
 # the autorouter runs a whole net at one width, and the drivers' 0.65 mm pins limit that to 0.4.
 # Away from fine-pitch pins the supply trunks are widened to these values wherever DRC allows it.
-WIDE = {"/VBAT": 1.0, "+12V": 0.8, "+5V": 0.6, "+6V_SERVO": 0.8}
-FINE_PITCH = ("U5", "U6", "J1", "U3")
+WIDE = {"/VBAT": 1.0, "/VBAT_SW": 1.0, "/VBUS": 0.8, "+12V": 0.8, "+5V": 0.6, "+6V_SERVO": 0.8}
+FINE_PITCH = ("U5", "U6", "J1", "U3", "U13", "U14")
 
 
 def drc(refill=False):

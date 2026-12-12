@@ -1,5 +1,5 @@
 """Make the power tracks as wide as the board allows, step by step: every segment of the power nets is tried at
-2.0 mm, then the ones that break a clearance rule fall back to the next width (1.6, 1.2, 1.0, 0.8, 0.6), down to
+2.0 mm, then the ones that break a clearance rule fall back to the next width (1.6 ... 0.4), down to
 what they had. Segments next to fine-pitch pins (motor drivers, USB-C, mux) keep their width. The ground pours are
 taken out first (they would count as clearance errors against the wider copper) and put back by
 finish_board_v3.py afterwards.
@@ -19,8 +19,8 @@ import build_board_v3 as bb
 MM, mm = pcbnew.FromMM, pcbnew.ToMM
 CLI = r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe"
 REPORT = os.path.join(bb.HERE, "drc_widen.json")
-NETS = ("+12V", "+6V_SERVO", "/VBAT", "+5V")
-STEPS = (2.0, 1.6, 1.2, 1.0, 0.8, 0.6)
+NETS = ("+12V", "+6V_SERVO", "/VBAT", "/VBAT_SW", "/VBUS", "+5V", "/BST_SW", "/SRV_LX", "/CHG_LX", "/L5_SW", "/CHG_VSYS")
+STEPS = (2.0, 1.6, 1.2, 1.0, 0.8, 0.6, 0.5, 0.4)
 CAP = {"+5V": 1.2}                 # the logic rail carries under 1 A
 FINE = ("U5", "U6", "J1", "U3", "U8", "Q1", "U2")
 BAD = ("clearance", "shorting_items", "copper_edge_clearance", "hole_clearance", "tracks_crossing", "solder_mask_bridge")
@@ -81,7 +81,7 @@ def main():
             orig[t.m_Uuid.AsString()] = t.GetWidth()
             cand.append(t.m_Uuid.AsString())
     level = {u: 0 for u in cand}                      # index into STEPS
-    for rnd in range(len(STEPS) + 1):
+    for rnd in range(len(STEPS) + 6):               # the extra rounds: a segment can be hit again after its neighbour shrank
         b = pcbnew.LoadBoard(bb.DST)
         changed = 0
         for t in b.GetTracks():

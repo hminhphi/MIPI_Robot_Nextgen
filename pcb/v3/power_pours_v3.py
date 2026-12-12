@@ -15,7 +15,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_board_v3 as bb
 
 MM = pcbnew.FromMM
-GROW = {"+12V": 2.0, "+6V_SERVO": 2.2, "/VBAT": 2.0}       # mm each side of the track centre line
+# mm each side of the track centre line. 2S pack (2026-12-09): the switched battery rail and the switch nodes of
+# the four converters are poured too.
+GROW = {"+12V": 2.0, "+6V_SERVO": 2.2, "/VBAT": 2.0, "/VBAT_SW": 2.2, "/VBUS": 1.2, "+5V": 1.0,
+        "/BST_SW": 1.5, "/SRV_LX": 1.5, "/CHG_LX": 1.0, "/L5_SW": 0.8, "/CHG_VSYS": 1.0}
+# POUR_EXTRA="+3.3V:0.8,NET:mm" pours more nets (trial runs)
+for _kv in filter(None, os.environ.get("POUR_EXTRA", "").split(",")):
+    _n, _g = _kv.rsplit(":", 1); GROW[_n] = float(_g)
 PRIORITY = 2
 
 
@@ -59,7 +65,7 @@ def main():
     # round the power switch Q1: the 12 V side gets a second path on the bottom, through vias right beside the
     # drain pins (5-8); the pins alone neck the current down
     # (the source pins 1-3 sit 2 mm from the board edge: no room for vias there, the battery side stays on top)
-    for net, rect, vias in (("+12V", (2.0, 12.2, 18.8, 23.3), [(7.7, 22.3), (9.0, 22.3), (10.3, 22.3)]),):
+    for net, rect, vias in ():        # (the extra pour round Q1 went with the 2S change: the servo buck sits under it now)
         ni = b.FindNet(net)
         z = pcbnew.ZONE(b)
         z.SetLayer(pcbnew.B_Cu)

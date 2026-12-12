@@ -1,0 +1,23 @@
+(version 1)
+# Accepted DRC findings (reviewed 2026-12-12), waived here so the GUI DRC shows only real problems.
+
+# USB-C socket J1 (GCT USB4105, KiCad library footprint): its GND pads sit 0.194 mm from its own plastic pegs,
+# 6 um under the 0.2 board rule; the footprint is the maker's land pattern.
+(rule "J1 USB-C pegs"
+	(constraint hole_clearance (min 0.19mm))
+	(condition "A.memberOfFootprint('J1') && B.memberOfFootprint('J1')"))
+
+# ESP32-S3-WROOM-1 (U2): the library courtyard includes Espressif's antenna clearance area. The antenna overhangs
+# the board edge (notch) and the antenna keep-out rule area stays in force; C3, C4, C12, J2, J11 and H1 sit in the
+# outer part of that area since v3.1.
+(rule "U2 antenna courtyard"
+	(severity ignore)
+	(constraint courtyard_clearance (min 0mm))
+	(condition "A.Reference == 'U2' || B.Reference == 'U2'"))
+
+# Power modules soldered flat on the underside (Kapton between): CN2 (servo BEC) lies on the thermal vias of the
+# motor driver U5, CN3 (3V3 module) on those of U6.
+(rule "power modules over driver thermal vias"
+	(severity ignore)
+	(constraint courtyard_clearance (min 0mm))
+	(condition "A.Reference == 'CN2' || B.Reference == 'CN2' || A.Reference == 'CN3' || B.Reference == 'CN3'"))

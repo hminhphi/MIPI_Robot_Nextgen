@@ -1,0 +1,52 @@
+﻿Designator,Value,Footprint,Qty,Loai,Mat,Nguon,Ghi chu
+"C1,C3",22uF,C_0805_2012Metric,2,SMD,Top,Mua le,>=25V (duong 12V)
+"C2,C15",10uF,C_0805_2012Metric,2,SMD,Top,Mua le,
+"C4,C6,C7,C8,C11,C12,C23,C25",100nF,C_0805_2012Metric,8,SMD,Top,Mua le,
+"C5,C30",1uF,C_0805_2012Metric,2,SMD,Top,Mua le,
+"C9,C10",100uF,CP_Elec_6.3x7.7,2,SMD,Top,Mua le,"Tu hoa SMD 100uF 6.3x7.7, >=25V"
+"C13,C14",470nF,C_0805_2012Metric,2,SMD,Top,Mua le,
+"C21,C22,C27,C28,C29",22uF,C_1206_3216Metric,5,SMD,Bottom,Mua le,
+C24,4.7uF,C_0805_2012Metric,1,SMD,Bottom,Mua le,
+C26,47nF,C_0805_2012Metric,1,SMD,Bottom,Mua le,
+C31,4.7nF,C_0805_2012Metric,1,SMD,Bottom,Mua le,
+CN2,FlyingRC_BEC5A_6V9,Module_FlyingRC_BEC5A_29x18,1,Module (han tay),Bottom,Module nguyen (han ca module),"Module FlyingRC 5A BEC V1 (29x17.8): CHI noi cau han 7.4V (ra 6.9V), KHONG noi 9V; do dau ra truoc khi cam servo; dan phang mat DUOI (Kapton), noi 4 pad bang day dong tran 1mm uon qua mep"
+CN3,MP1584EN_3V3_MODULE,Module_MP1584_3V3_22x17_SMD,1,Module (han tay),Bottom,Module nguyen (han ca module),"Module MP1584EN 3.3V co dinh (22.5x17.2); dan phang mat DUOI (Kapton), han qua lo goc xuong pad"
+D1,WS2812B,LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm,1,SMD,Top,Mua le,
+"D5,D6",B5819W,D_SOD-123,2,SMD,Bottom,Mua le,"B5819W SOD-123 (Schottky 1A 40V), pin -> module 3V3; B5819W SOD-123 (Schottky 1A 40V), USB VBUS -> module 3V3"
+J1,USB_C_Receptacle_USB2.0_16P,USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal,1,SMD,Top,Mua le,
+J2,Left AS5600,JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical,1,SMD,Top,Mua le,JST GH 1.25 4 chan dung SMD BM04B-GHS-TBT (co khoa)
+J3,Right AS5600,JST_GH_BM04B-GHS-TBT_1x04-1MP_P1.25mm_Vertical,1,SMD,Top,Mua le,JST GH 1.25 4 chan dung SMD BM04B-GHS-TBT (co khoa)
+J4,I2C socket 1x4,PinSocket_1x04_P2.54mm_Horizontal,1,THT,Top,Mua le,
+J6,Left Servo,PinHeader_1x03_P2.54mm_Horizontal,1,THT,Top,Mua le,Header duc 3 chan nam ngang
+J7,Right Servo,PinHeader_1x03_P2.54mm_Horizontal,1,THT,Top,Mua le,Header duc 3 chan nam ngang
+J8,UART,JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical,1,THT,Top,Mua le,"JST PH 3 chan 2.0 dung (B3B-PH-K): 1 GND, 2 RX, 3 TX"
+J9,Power,"TerminalBlock_Phoenix_PT-1,5-2-5.0-H_1x02_P5.00mm_Horizontal",1,THT,Top,Mua le,
+J10,RIGHT BLDC,PinHeader_1x03_P2.54mm_Vertical,1,THT,Top,Mua le,Header duc 3 chan 2.54 dung (motor)
+J11,Left BLDC,PinHeader_1x03_P2.54mm_Vertical,1,THT,Top,Mua le,Header duc 3 chan 2.54 dung (motor)
+J12,LCD_SPI,PinSocket_1x08_P2.54mm_Horizontal,1,THT,Top,Mua le,Header cai 8 chan cho TFT 1.77in (hoac han day)
+J13,Speaker amp,JST_SH_BM06B-SRSS-TB_1x06-1MP_P1.00mm_Vertical,1,SMD,Top,Mua le,"JST SH 1.0 dung 6 chan (BM06B-SRSS-TB): cap toi module MAX98357A roi dan tren loa; 1 LRC, 2 BCLK, 3 DIN, 4 SD (IO18), 5 GND, 6 VIN 3V3"
+J18,Charger,PinHeader_1x02_P2.54mm_Vertical,1,THT,Top,Mua le,"Header duc 2 chan 2.54 dung: 5V cho mach sac 2S roi (1 VBUS, 2 GND); dau ra 8.4V cua mach sac noi thang vao day pin; mach sac dat duoi servo"
+L1,2.2uH,L_Bourns_SRP7028A_7.3x6.6mm,1,SMD,Bottom,Mua le,"Cuon cam duc 2.2uH 0630 (7x6.6), Isat >= 10A, DCR <= 15 mOhm"
+Q1,AO4407A,SOIC-8_3.9x4.9mm_P1.27mm,1,SMD,Top,Mua le,"P-MOSFET 30V, AO4407A hoac tuong duong"
+R1,10k,R_0805_2012Metric,1,SMD,Top,Mua le,
+R2,100R,R_0805_2012Metric_Pad1.20x1.40mm_HandSolder,1,SMD,Top,Mua le,
+"R3,R4",5.1K,R_0805_2012Metric,2,SMD,Top,Mua le,
+"R5,R6,R7,R8,R9,R10,R11,R12,R13,R14,R15,R16,R17,R18,R19,R20,R22",10K,R_0805_2012Metric,17,SMD,Top,Mua le,
+"R21,R24,R31,R32",100K,R_0805_2012Metric,4,SMD,Top,Mua le,100k 1% (do ap pin 2S sau cong tac -> IO3)
+R25,22K,R_0805_2012Metric,1,SMD,Top,Mua le,"22k 1% (do ap pin, xuong GND)"
+R26,301K,R_0805_2012Metric,1,SMD,Bottom,Mua le,
+R27,68K,R_0805_2012Metric,1,SMD,Bottom,Mua le,
+R28,180K,R_0805_2012Metric,1,SMD,Bottom,Mua le,
+"R29,R30",20K,R_0805_2012Metric,2,SMD,Bottom,Mua le,
+SW1,BOOT,SW_Push_ESP32,1,SMD,Top,Mua le,
+SW2,EN,SW_Push_ESP32,1,SMD,Top,Mua le,
+SW3,PWR,SW_Slide_SPDT_Angled_CK_OS102011MA1Q,1,THT,Top,Mua le,"Gat SPDT OS102011MA1Q, co nap chup in 3D"
+U2,ESP32-S3-WROOM-1,ESP32-S3-WROOM-1,1,SMD,Top,Mua le,"ESP32-S3-WROOM-1 ban R8 (N8R8 hoac N16R8, PSRAM octal: IO35-37 da dung)"
+U3,TCA9548APWR,TSSOP-24_4.4x7.8mm_P0.65mm,1,SMD,Top,Mua le,
+U4,MPU6050,module_mpu6050,1,Module (han tay),Top,Module nguyen (han ca module),Module GY-521 (MPU6050); han tay
+U5,RIGHT DRV8313,SOP65P640X120-29N,1,SMD,Top,Mua le,DRV8313PWPR HTSSOP-28 PowerPAD
+U6,LEFT DRV8313,SOP65P640X120-29N,1,SMD,Top,Mua le,DRV8313PWPR HTSSOP-28 PowerPAD
+U7,INMP441 module,INMP441,1,Module (han tay),Top,Module nguyen (han ca module),Module INMP441 (mic I2S); han tay
+U13,TPS61088RHLR,Texas_VQFN-RHL-20,1,SMD,Bottom,Mua le,"TPS61088RHLR VQFN-20 (boost 2S -> 12V); han kho, pad bung phai an thiec"
+"C17,C18,C19,C20",100nF,C_0805_2012Metric,4,SMD,Top,Mua le,mach encoder be roi (khong co trong so do nguyen ly)
+"U10,U11,U12,U9",AS5600,SOIC-8_3.9x4.9mm_P1.27mm,4,SMD,Top,Mua le,mach encoder be roi (khong co trong so do nguyen ly)

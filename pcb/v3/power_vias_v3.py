@@ -17,7 +17,7 @@ import build_board_v3 as bb
 
 MM, mm = pcbnew.FromMM, pcbnew.ToMM
 CLI = r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe"
-NETS = ("+12V", "+6V_SERVO", "/VBAT")
+NETS = ("+12V", "+6V_SERVO", "/VBAT", "/VBAT_SW", "/VBUS", "+5V")
 REPORT = os.path.join(bb.HERE, "drc_vias.json")
 
 

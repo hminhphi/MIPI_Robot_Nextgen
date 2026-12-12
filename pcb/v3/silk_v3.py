@@ -17,6 +17,7 @@ names every label that does not fit.
 """
 import math
 import os
+import re
 import sys
 
 import pcbnew
@@ -54,27 +55,33 @@ row([("IO4", 17.2), ("6V", 19.74), ("GND", 22.28)], FRONT_Y, 90, N, "n", ("J7",)
 TOP += [("SERVO L", -26.6, FRONT_Y, 90, 0.6, "n", ("J6",)), ("SERVO R", 23.6, FRONT_Y, 90, 0.6, "n", ("J7",)),
         ("LCD SPI", -12.2, -12.2, 0, 0.8, "c", ()), ("OLED", 9.7, -12.2, 0, N, "c", ())]
 # left edge: motor L (phases in the order of the driver outputs), encoder L
-row([("U", -31.0), ("V", -28.5), ("W", -26.0)], 12.35, 0, under=("J11",))
-row([("SDA", -31.6), ("SCL", -29.6), ("GND", -27.6), ("3V3", -25.6)], 25.5, 90, N, "n")
-TOP += [("MOTOR L", -22.0, 16.0, 90, N, "c", ()), ("ENC L", -28.6, 28.9, 0, 0.8, "c", ())]
+# v3.2: motor L = 2.54 header along the edge (pin 1 at the top), encoder L = JST GH 1.25 turned 90 deg
+for text, by in (("U", 13.05), ("V", 15.59), ("W", 18.13)):
+    TOP.append((text, -30.0, by, 0, N, "w", ()))
+for text, by in (("SDA", 26.88), ("SCL", 25.62), ("GND", 24.38), ("3V3", 23.12)):
+    TOP.append((text, -26.2, by, 0, N, "w", ()))
+TOP += [("MOTOR L", -27.9, 15.6, 90, N, "c", ()), ("ENC L", -22.9, 25.0, 90, 0.8, "c", ())]
 # right edge: motor R, encoder R, UART
-row([("W", 26.0), ("V", 28.5), ("U", 31.0)], 11.15, 0, under=("J10",))
-row([("SDA", 26.0), ("SCL", 28.0), ("GND", 30.0), ("3V3", 32.0)], 24.1, 90, N, "n")
-TOP += [("MOTOR R", 22.0, 13.2, 90, N, "c", ()), ("ENC R", 29.0, 27.5, 0, 0.8, "c", ())]
-for text, by in (("5V", 1.9), ("G", -0.1), ("RX", -2.1), ("TX", -4.1)):       # "G": a module pin is 1.8 mm beside it
+for text, by in (("W", 13.55), ("V", 16.09), ("U", 18.63)):
+    TOP.append((text, 30.3, by, 0, N, "e", ()))
+for text, by in (("SDA", 27.38), ("SCL", 26.12), ("GND", 24.88), ("3V3", 23.62)):
+    TOP.append((text, 26.1, by, 0, N, "e", ()))
+TOP += [("MOTOR R", 28.2, 16.1, 90, N, "c", ()), ("ENC R", 23.95, 25.5, 90, N, "c", ())]
+for text, by in (("G", -0.1), ("RX", -2.1), ("TX", -4.1)):       # "G": a module pin is 1.8 mm beside it
     TOP.append((text, 28.1, by, 0, N, "e", ()))
 TOP.append(("UART", 31.0, -7.4, 0, 0.8, "c", ()))
 # battery terminal, buttons, LED, IMU socket, microphone, USB, power switch, board name
-TOP += [("BAT 3S", 15.5, 17.1, 0, 0.8, "c", ()), ("9-12.6V", 15.5, 18.3, 0, 0.8, "c", ()),
+TOP += [("BAT 2S", 15.5, 17.1, 0, 0.8, "c", ()), ("6-8.4V", 15.5, 18.3, 0, 0.8, "c", ()),
         ("BOOT", 2.0, 10.8, 0, 0.8, "c", ()), ("RST", 5.8, 10.8, 0, 0.8, "c", ()), ("RGB", -3.5, 12.3, 0, 0.8, "c", ()),
         ("GY-521", -5.5, 31.9, 0, 0.8, "c", ("U4",)), ("MIC", -0.2, -2.3, 0, N, "c", ("U7",)),
         # pins of the microphone module, clear of the plastic of its two pin strips
         ("LR", -2.5, -9.54, 0, N, "w", ("U7",)), ("WS", -2.5, -7.0, 0, N, "w", ("U7",)), ("SCK", -2.5, -4.46, 0, N, "w", ("U7",)),
         ("GND", 2.1, -9.54, 0, N, "e", ("U7",)), ("VCC", 2.1, -7.0, 0, N, "e", ("U7",)), ("SD", 2.1, -4.46, 0, N, "e", ("U7",)),
         ("USB-C", -0.6, 34.6, 0, 0.8, "c", ()),
-        ("ON", -15.7, 35.85, 0, N, "c", ()), ("PWR", -13.0, 35.85, 0, N, "c", ()), ("OFF", -10.3, 35.85, 0, N, "c", ()),
+        ("ON", -15.7, 36.0, 0, N, "c", ()), ("PWR", -13.0, 36.0, 0, N, "c", ()), ("OFF", -10.3, 36.0, 0, N, "c", ()),
         # speaker jack (pin 1 = +, on the right) and amplifier
-        ("+", -20.5, 37.0, 0, 0.8, "c", ()), ("-", -22.5, 37.0, 0, 0.8, "c", ()), ("SPEAKER", -21.5, 38.4, 0, N, "c", ())]
+        # (v4, 2026-12-12: the charger jack J18 took the strip under J13; the speaker labels moved to the underside)
+        ]
 # IMU socket: the pins the board uses (the three unused ones in between have the regulator's tab right behind them)
 row([("VCC", 11.08), ("GND", 8.54), ("SCL", 6.0), ("SDA", 3.46), ("INT", -6.7)], 22.2, 0, size=N)
 # graphics on the top: (x0, y0, x1, y1, width, dashed)
@@ -84,30 +91,37 @@ TOP_LINES = [(14.9, 19.65, 15.9, 19.65, 0.15, False), (15.4, 19.15, 15.4, 20.15,
 
 BOT = []
 # the two buck modules: which way round, their terminals. CN2 is the SY8205 module set to 6 V (its back lies on
-# these labels once it is soldered on); CN1 the Mini-360 for the logic 5 V.
-BOT += [("CN2  SY8205", -2.5, 6.0, 0, 0.8, "c", ("CN2",)), ("6V SERVO", -2.5, 7.5, 0, 0.8, "c", ("CN2",)),
-        ("SET 6.0V FIRST", -2.5, 9.0, 0, 0.8, "c", ("CN2",)),
-        ("IN +12V", -15.2, 2.6, 0, 0.8, "c", ("CN2",)), ("IN GND", -13.3, 15.0, 0, 0.8, "w", ("CN2",)),
-        ("OUT +6V", 10.2, 2.6, 0, 0.8, "c", ("CN2",)), ("OUT GND", 10.2, 12.4, 0, 0.8, "c", ("CN2",)),
-        ("CN1 MINI-360", 20.0, -7.3, 0, 0.8, "c", ("CN1",)), ("5V LOGIC", 20.0, -5.8, 0, 0.8, "c", ("CN1",)),
-        ("SET 5.0V", 20.0, -4.3, 0, 0.8, "c", ("CN1",)),
-        ("IN+12V", 15.75, 0.1, 0, N, "c", ("CN1",)), ("GND", 24.25, 0.1, 0, N, "c", ("CN1",)),
-        ("OUT+5V", 15.75, -11.1, 0, N, "c", ("CN1",)), ("GND", 24.25, -11.1, 0, N, "c", ("CN1",))]
+# these labels once it is soldered on); the logic 5 V buck (U16) and the 12 V boost (U13) are loose parts on the underside since the 2S change.
+# v3.2 (2026-12-12): CN2 = FlyingRC 5A BEC for the servos (jumper 7.4V -> 6.9 V), CN3 = MP1584EN 3.3 V module for the logic.
+# Both lie flat on the underside (Kapton between); their terminals are joined to these pads by short bent wires.
+BOT += [("CN2 BEC 5A", 9.5, 4.0, 0, 0.8, "c", ("CN2",)), ("SERVO 6.9V", 9.5, 5.5, 0, 0.8, "c", ("CN2",)),
+        ("JUMPER 7.4V ONLY", 9.5, 7.0, 0, 0.8, "c", ("CN2",)),
+        ("BAT+", -7.6, 13.0, 0, 0.8, "e", ("CN2",)), ("BAT-", -7.6, 16.3, 0, 0.8, "e", ("CN2",)),
+        ("OUT+", 26.6, 13.0, 0, 0.8, "w", ("CN2",)), ("OUT-", 26.6, 16.3, 0, 0.8, "w", ("CN2",)),
+        ("CN3 MP1584", -16.2, -5.2, 0, 0.8, "c", ("CN3",)), ("3V3 LOGIC", -16.2, -3.7, 0, 0.8, "c", ("CN3",)),
+        ("IN", -16.2, 8.8, 0, 0.8, "c", ("CN3",)), ("OUT 3V3", -16.2, -9.8, 0, 0.8, "c", ("CN3",))]
 # GPIO map in two blocks, read from the bottom side (columns anchored on their right in board coordinates):
 # behind the servo buck module, and in front of it (where the ESP32's thermal vias leave room)
 GPIO_A = [("MOTOR R", "IO5 IO6 IO7"), ("MOTOR L", "IO12 IO13 IO14"), ("SERVO L R", "IO11  IO4"), ("I2C MUX", "SDA IO8  SCL IO9"),
           ("MUX CH0/1", "ENC+OLED / ENC+IMU"), ("MIC I2S", "WS15 SCK16 SD17"), ("SPK I2S", "BCLK21 LRC47 DIN10")]
-GPIO_B = [("LCD SPI", "SCK39 MOSI40 CS38"), ("LCD CTRL", "DC42 RST41 BLK2"), ("LED BOOT", "RGB IO48  BOOT IO0"), ("UART0", "TX IO43  RX IO44")]
-BOT += [("GPIO MAP", 7.0, 21.85, 0, 0.8, "e", ()),
-        ("MIPI ROBOT NEXTGEN", 20.0, 27.7, 0, 1.0, "c", ()), ("MAIN V3.0  2026-11", 20.0, 29.4, 0, 0.8, "c", ())]
-for i, (name, pins) in enumerate(GPIO_A):
-    BOT += [(name, 7.0, 23.3 + 1.1 * i, 0, 0.8, "e", ()), (pins, -0.6, 23.3 + 1.1 * i, 0, 0.8, "e", ())]
+GPIO_B = [("LCD SPI", "SCK39 MOSI40 CS38"), ("LCD CTRL", "DC42 RST41 BLK2"), ("LED BOOT", "RGB IO48  BOOT IO0"), ("UART0", "TX IO43  RX IO44"),
+          ("BATT ADC", "VBAT IO3")]
+# 2S change (2026-12-09): the boost converter took the rear strip where the first half of the GPIO map was
+# printed; there is no other free area that size on the underside, so GPIO_A is no longer printed (it is in the
+# schematic and in the README).
+# speaker jack J13, and the charger jack J18 below it (labels on the underside, the top has no room):
+# J18 1 = USB 5 V, 2 = GND; the charger's 8.4 V output goes to the battery terminal J9
+# (v4, 2026-12-12 evening: J13 is a JST SH 1.0 6 pin cable to an off-board MAX98357A module, pins 1..6 read left to right
+# from the underside: LRC BCLK DIN SD GND 3V3)
+BOT += [("SPK AMP", -18.0, 31.3, 0, N, "c", ()), ("1:LRC 2:BCK 3:DIN", -18.0, 32.5, 0, 0.7, "c", ()), ("4:SD 5:G 6:3V3", -18.0, 33.6, 0, 0.7, "c", ()),
+        ("5V", -19.52, 36.4, 0, N, "c", ()), ("GND", -22.06, 36.4, 0, N, "c", ())]
+BOT += [("MIPI ROBOT NEXTGEN", 24.0, 27.7, 0, 1.0, "c", ()), ("MAIN V4 2S  2026-12", 24.0, 29.4, 0, 0.8, "c", ())]
 for i, (name, pins) in enumerate(GPIO_B):
-    BOT += [(name, -9.8, -8.7 + 1.2 * i, 0, 0.8, "e", ()), (pins, -16.9, -8.7 + 1.2 * i, 0, 0.8, "e", ())]
-BOT_LINES = [(-16.0, 22.6, 7.0, 22.6, 0.12, False)]
+    BOT += [(name, 25.0, -12.6 + 1.2 * i, 0, 0.8, "e", ()), (pins, 17.6, -12.6 + 1.2 * i, 0, 0.8, "e", ())]
+BOT_LINES = []
 
 # footprints named by a label instead of their reference (all connectors, switches, modules), or needing none
-NO_REF = ("H1", "H2", "H3", "H4", "CN1", "CN2", "U4", "U7", "J1", "J2", "J3", "J4", "J6", "J7", "J8", "J9", "J10", "J11", "J12", "J13",
+NO_REF = ("H1", "H2", "H3", "H4", "CN1", "CN2", "CN3", "U4", "U7", "J1", "J2", "J3", "J4", "J6", "J7", "J8", "J9", "J10", "J11", "J12", "J13", "J18",
           "SW1", "SW2", "SW3")
 TO_FAB = {"U4": "text", "U7": "all"}          # footprint silk this script replaces: pin names of the IMU, all of the microphone's
 MOVED = os.path.join(HERE, "silk_moved.json")  # what an earlier run took off the silkscreen (put back before every run)
@@ -117,6 +131,15 @@ def strip_board_graphics():
     """Outline and board-level silkscreen out of the file text (removing drawings through the API
     leaves this KiCad build's board object in a bad state)."""
     text = open(bb.DST, encoding="utf-8").read()
+    # With the break-off encoder boards on (add_encoders_v3.py has run) the outline is the panel's, not
+    # bb.OUTLINE: it stays, and so does the silkscreen of the encoder boards (everything behind the main
+    # board's rear edge, right of the USB tongue). 2026-12-09: a run without this took both away.
+    panel = '(property "Reference" "U9"' in text
+
+    def on_panel(blk):
+        pts = re.findall(r"\((?:at|start|end|center|mid|xy) ([-\d.]+) ([-\d.]+)", blk)
+        return bool(pts) and all(float(x) - bb.OX > 8.0 and float(y) - bb.OY > 31.2 for x, y in pts)
+
     for head, must in (("\n\t(gr_", '(layer "Edge.Cuts")'), ("\n\t(gr_", '(layer "F.SilkS")'), ("\n\t(gr_", '(layer "B.SilkS")')):
         start = 0
         while True:
@@ -131,7 +154,8 @@ def strip_board_graphics():
                 j += 1
                 if depth == 0:
                     break
-            if must in text[i:j]:
+            keep = panel and ("Edge.Cuts" in must or on_panel(text[i:j]))
+            if must in text[i:j] and not keep:
                 text = text[:i] + text[j:]
             else:
                 start = j
@@ -268,7 +292,8 @@ class Space:
 
 def main():
     b = strip_board_graphics()
-    bb.draw_outline(b)
+    if not any(f.GetReference() == "U9" for f in b.GetFootprints()):       # with the encoder boards on, the outline stays
+        bb.draw_outline(b)
     tb = b.GetTitleBlock()
     tb.SetTitle("MIPI Robot NextGen - main board")
     tb.SetRevision("3.0")
@@ -296,7 +321,7 @@ def main():
         for g in list(fps[ref].GraphicalItems()):
             if g.GetLayer() == F and g.GetClass() != "PCB_FIELD" and (what == "all" or g.GetClass() in ("PCB_TEXT", "PCB_TEXTBOX")):
                 to_fab(ref, g)
-    for ref in ("CN1", "CN2"):                 # their own terminal names would sit under the labels written here
+    for ref in [r for r in ("CN1", "CN2", "CN3") if r in fps]:                 # their own terminal names would sit under the labels written here
         for g in list(fps[ref].GraphicalItems()):
             if g.GetLayer() == B and g.GetClass() in ("PCB_TEXT", "PCB_TEXTBOX"):
                 to_fab(ref, g)
@@ -304,7 +329,7 @@ def main():
     space = {F: Space(b, F), B: Space(b, B)}
 
     # the frame of the logic buck module runs across its own solder pads: redrawn here with gaps at the pads
-    for g in list(fps["CN1"].GraphicalItems()):
+    for g in (list(fps["CN1"].GraphicalItems()) if "CN1" in fps else []):
         if g.GetLayer() == B and g.GetClass() == "PCB_SHAPE" and g.GetShape() == pcbnew.SHAPE_T_RECT:
             x0, x1, y0, y1 = box_of(g)
             w = mm(g.GetWidth())

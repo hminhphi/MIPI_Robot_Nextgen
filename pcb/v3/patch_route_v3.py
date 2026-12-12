@@ -24,7 +24,7 @@ REPORT = os.path.join(bb.HERE, "drc_patch.json")
 G = float(sys.argv[2]) if len(sys.argv) > 2 else 0.1       # grid
 CLEAR = 0.15            # board clearance
 MARGIN = float(sys.argv[3]) if len(sys.argv) > 3 else 0.06   # on top of it, for the grid
-WIDTH = {"+3.3V": 0.25, "+5V": 0.4, "/SPK_P": 0.4, "/SPK_N": 0.4, "+12V": float(os.environ.get("PATCH_W12", "0.4")), "+6V_SERVO": float(os.environ.get("PATCH_W6", "0.4"))}
+WIDTH = {"GND": 0.25, "+3.3V": 0.25, "+5V": 0.4, "/SPK_P": 0.4, "/SPK_N": 0.4, "+12V": float(os.environ.get("PATCH_W12", "0.4")), "+6V_SERVO": float(os.environ.get("PATCH_W6", "0.4"))}
 VIA_D, VIA_DRILL = 0.5, 0.3
 VIA_COST = 30.0
 WINDOW = float(sys.argv[1]) if len(sys.argv) > 1 else 6.0
@@ -256,9 +256,18 @@ def main():
         its = x["items"]
         d0 = its[0]["description"]
         net = d0[d0.find("[") + 1:d0.find("]")]
-        if net == "GND" or "Zone" in d0:
+        if (net == "GND" and not os.environ.get("PATCH_GND")) or "Zone" in d0:      # PATCH_GND=1: also close ground gaps the pours leave
             continue
         ends = [((it["pos"]["x"] - bb.OX, it["pos"]["y"] - bb.OY), item_layers(it["description"])) for it in its[:2]]
+        todo.append((net, ends))
+    # PATCH_PAIR="net;x0,y0,layer;x1,y1,layer" (layer 0 = top, 1 = bottom): one more connection, given by hand -
+    # for a gap DRC only reports as "zone to zone", which carries no usable position
+    if os.environ.get("PATCH_PAIR"):
+        net, e0, e1 = os.environ["PATCH_PAIR"].split(";")
+        ends = []
+        for e in (e0, e1):
+            x, y, l = e.split(",")
+            ends.append(((float(x), float(y)), (int(l),)))
         todo.append((net, ends))
     print("%d open connections to close by hand: %s" % (len(todo), [t[0] for t in todo]))
     done = 0

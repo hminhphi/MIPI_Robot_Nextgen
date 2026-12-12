@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="34.5mm" height="35.2mm" viewBox="0 0 34.5 35.2">
+<g fill="none" stroke="#000" stroke-width="0.1">
+<rect x="6.0" y="9.0" width="22.5" height="17.2" stroke-width="0.15"/>
+<circle cx="26.521" cy="10.996000000000002" r="0.9"/>
+<circle cx="26.521" cy="10.996000000000002" r="0.5"/>
+<circle cx="26.521" cy="13.536000000000001" r="0.9"/>
+<circle cx="26.521" cy="13.536000000000001" r="0.5"/>
+<circle cx="26.521" cy="24.204" r="0.9"/>
+<circle cx="26.521" cy="24.204" r="0.5"/>
+<circle cx="26.521" cy="21.664" r="0.9"/>
+<circle cx="26.521" cy="21.664" r="0.5"/>
+<circle cx="7.978999999999999" cy="10.996000000000002" r="0.9"/>
+<circle cx="7.978999999999999" cy="10.996000000000002" r="0.5"/>
+<circle cx="7.978999999999999" cy="13.536000000000001" r="0.9"/>
+<circle cx="7.978999999999999" cy="13.536000000000001" r="0.5"/>
+<circle cx="7.978999999999999" cy="24.204" r="0.9"/>
+<circle cx="7.978999999999999" cy="24.204" r="0.5"/>
+<circle cx="7.978999999999999" cy="21.664" r="0.9"/>
+<circle cx="7.978999999999999" cy="21.664" r="0.5"/>
+<path d="M6.0 29.2 H28.5 M6.0 28.2 v2 M28.5 28.2 v2"/>
+<path d="M31.5 9.0 V26.2 M30.5 9.0 h2 M30.5 26.2 h2"/>
+</g><g font-family="Arial" font-size="1.4" fill="#000">
+<text x="6.0" y="2">MP1584EN 3.3 V (22.5 x 17.2) - MAT SAU (back side, mirrored)</text>
+<text x="17.25" y="31.2" text-anchor="middle">22.5 mm</text>
+<text x="32.0" y="17.6">17.2</text>
+<text x="23.321" y="11.396000000000003" text-anchor="middle" font-size="1.1">IN-</text>
+<text x="23.321" y="24.604" text-anchor="middle" font-size="1.1">IN+</text>
+<text x="11.178999999999998" y="11.396000000000003" text-anchor="middle" font-size="1.1">OUT-</text>
+<text x="11.178999999999998" y="24.604" text-anchor="middle" font-size="1.1">OUT+</text>
+</g></svg>
